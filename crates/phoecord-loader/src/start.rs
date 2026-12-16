@@ -3,7 +3,7 @@
 //!
 //! `phoecord launch` decides the transport before Phoenix starts and passes it in the environment
 //! ([`crate::choice::Launched`]). In an `in-process` launch no proxy runs, so the loader builds its
-//! own [`Engine`]: the built-in plugins and the WASM packages of `<data>/plugins/`, enabled from
+//! own [`Engine`]: only the built-in plugins, enabled from
 //! `config.toml` (ruling 2026-11-26: the loader reads its settings from `config.toml` itself, no
 //! pipe), with [`LoaderNet`] behind plugins' `rest` and `fetch`. [`engine_from`] is that part, on
 //! any OS.
@@ -24,7 +24,7 @@
 //! [`SendSink`]: crate::transport::SendSink
 
 use crate::net::LoaderNet;
-use phoecord_plugin_runtime::{Chain, package::PackageSet, wasm::WasmRuntime};
+use phoecord_plugin_runtime::Chain;
 use phoecord_transport::{
     Engine,
     config::{Config, Paths},
@@ -58,9 +58,7 @@ fn log_enabled(engine: &Engine, paths: &Paths, log: &dyn Fn(&str)) {
     ));
 }
 
-/// The engine of an in-process launch: every built-in plugin, the WASM packages in
-/// `<data>/plugins/`, enabled as `paths.config` says. A WASM runtime that does not start only
-/// turns packages off.
+/// Build the in-process engine from built-ins and the local configuration.
 pub fn engine_from(
     paths: &Paths,
     net: Arc<LoaderNet>,
@@ -87,15 +85,7 @@ pub fn engine_from(
     // VoiceMessages records from the default input device (P.14).
     #[cfg(windows)]
     phoecord_plugins::voice_messages::set_microphone(Arc::new(crate::microphone::WaveIn::new()));
-    match WasmRuntime::new() {
-        Ok(rt) => {
-            engine.watch_packages(
-                PackageSet::new(rt, paths.data.join("plugins"))
-                    .with_strings(engine.shared.strings.clone()),
-            );
-        }
-        Err(e) => log(&format!("WASM plugins are off: {e:#}")),
-    }
+    // Only the compiled-in chain is trusted. No package directory is watched.
     log_enabled(&engine, paths, log);
     Ok(engine)
 }

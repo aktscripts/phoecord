@@ -9,6 +9,7 @@ mod detach;
 mod dev;
 mod early_access;
 mod help;
+mod lifecycle;
 #[cfg(unix)]
 mod linux_launch;
 mod log;
@@ -19,7 +20,6 @@ mod signatures;
 mod sigs;
 mod theme;
 mod timing;
-mod upgrade;
 mod verbose_log;
 
 use anyhow::{Context, Result};
@@ -31,8 +31,6 @@ use phoecord_installer::shortcut::Outcome;
 use phoecord_installer::uninstall::Kept;
 use phoecord_installer::{portable_ca, portable_phoenix_dir};
 use phoecord_plugin_runtime::Chain;
-use phoecord_plugin_runtime::package::PackageSet;
-use phoecord_plugin_runtime::wasm::WasmRuntime;
 use phoecord_proxy::config::{Config, Paths, PhoenixRelease, PhoenixTransport};
 use phoecord_proxy::{Proxy, ca, server, trust};
 use std::path::Path;
@@ -188,8 +186,7 @@ enum Cmd {
             hide_possible_values = true
         )]
         transport: Option<TransportArg>,
-        /// Another DLL to load into Discord Phoenix after PhoeCord's loader (repeat for more), for
-        /// a mod you run alongside, such as Sunbird's phoenix.dll. Replaces `[phoenix] also_inject`.
+        /// Disabled in PhoeCord Local. Any extra DLL causes launch to fail.
         #[arg(long, value_name = "DLL", conflicts_with = "command")]
         also_inject: Vec<std::path::PathBuf>,
         /// Start Discord Phoenix with the access gate's bypass only: no other hook, no plugins.
@@ -249,12 +246,8 @@ enum Cmd {
         #[arg(long, value_enum)]
         release: Option<ReleaseArg>,
     },
-    /// Starts the launch that handed over to a PhoeCord update again (the setup runs it).
-    #[command(hide = true)]
-    ResumeLaunch,
     Uninstall,
     Stop,
-    Upgrade,
     Trust,
     Untrust,
     Plugins,
@@ -263,15 +256,9 @@ enum Cmd {
         #[arg(long)]
         yes: bool,
     },
-    Update {
-        id: Option<String>,
-        #[arg(long)]
-        yes: bool,
-    },
     Remove {
         id: String,
     },
-    Catalog,
     Enable {
         name: String,
     },
@@ -463,9 +450,7 @@ fn dispatch(cli: Cli, paths: Paths, resolved: &Resolved, l10n: &Localizer) -> Re
     };
     // A shortcut, autostart or double click gives `run` and `launch` a console window of their own:
     // they start again without one (`detach`).
-    if matches!(cmd, Cmd::Run | Cmd::Launch { .. } | Cmd::ResumeLaunch)
-        && detach::relaunch_hidden(&paths.data)
-    {
+    if matches!(cmd, Cmd::Run | Cmd::Launch { .. }) && detach::relaunch_hidden(&paths.data) {
         return Ok(());
     }
     if matches!(cmd, Cmd::Run | Cmd::Launch { .. }) {
@@ -513,14 +498,7 @@ fn dispatch(cli: Cli, paths: Paths, resolved: &Resolved, l10n: &Localizer) -> Re
                 client,
                 dry_run,
             };
-            let splash_paths = Paths {
-                config: paths.config.clone(),
-                data: paths.data.clone(),
-            };
-            let r = runtime()?.block_on(run(paths, Some(launch), l10n, lang_flag(resolved)));
-            // However the launch ended (a client that did not start too), the update splash goes.
-            upgrade::splash_done(&splash_paths);
-            r
+            runtime()?.block_on(run(paths, Some(launch), l10n, lang_flag(resolved)))
         }
         Cmd::Setup {
             accept_terms,
@@ -564,10 +542,8 @@ fn dispatch(cli: Cli, paths: Paths, resolved: &Resolved, l10n: &Localizer) -> Re
         Cmd::PhoenixUpdate { release } => {
             phoenix_release::update_command(&paths, release.map(Into::into), l10n)
         }
-        Cmd::ResumeLaunch => upgrade::resume_launch(&paths, l10n),
         Cmd::Uninstall => uninstall(l10n),
-        Cmd::Stop => upgrade::stop(l10n),
-        Cmd::Upgrade => upgrade::run(&paths, l10n),
+        Cmd::Stop => lifecycle::stop(l10n),
         Cmd::Trust => {
             let ca = ca::Authority::load_or_create(&ca_dir(&paths)?)?;
             trust::install(&ca.ca_pem_path)
@@ -575,9 +551,7 @@ fn dispatch(cli: Cli, paths: Paths, resolved: &Resolved, l10n: &Localizer) -> Re
         Cmd::Untrust => trust::uninstall(),
         Cmd::Plugins => plugins(&paths, l10n),
         Cmd::Install { target, yes } => catalog::install(&paths, l10n, &target, yes),
-        Cmd::Update { id, yes } => catalog::update(&paths, l10n, id.as_deref(), yes),
         Cmd::Remove { id } => catalog::remove(&paths, l10n, &id),
-        Cmd::Catalog => catalog::list(&paths, l10n),
         Cmd::Enable { name } => switch(&paths, &name, Some(true), l10n),
         Cmd::Disable { name } => switch(&paths, &name, Some(false), l10n),
         Cmd::Toggle { name } => switch(&paths, &name, None, l10n),
@@ -820,36 +794,23 @@ async fn run(
     if let Some(portable) = phoecord_core::portable::current() {
         println!("{}", portable.log_line());
     }
-    // Autostart's `run` is the moment to install a downloaded PhoeCord update (2.4.5): nothing is
-    // running through it yet. `launch` installs one too when no Discord runs (2026-12-11), and
-    // the setup starts this launch again through the new build.
-    if launch.is_none() && upgrade::at_run_start(&paths, l10n) {
-        return Ok(());
-    }
-    // Looked at again once the client runs (`upgrade::spawn_launch_check`), never before it.
-    let check_paths = Paths {
-        config: paths.config.clone(),
-        data: paths.data.clone(),
-    };
     let dry_run = launch.as_ref().is_some_and(|l| l.dry_run);
-    if launch.is_some() {
-        let env: Vec<(String, String)> = std::env::var(ENV_CLIENT)
-            .ok()
-            .map(|v| (ENV_CLIENT.to_string(), v))
-            .into_iter()
-            .collect();
-        if upgrade::at_launch_start(&paths, l10n, env) {
-            return Ok(());
-        }
-        timing::step("PhoeCord update: apply a ready download");
-    }
     // `run` is what autostart starts and `launch` starts the client: both keep the loader in place,
     // before Discord can load the DLL.
     reconcile_loader(l10n);
     timing::step("loader file check");
     reconcile_discord_autostart();
     timing::step("Discord autostart entries");
-    let cfg = Config::load_or_init(&paths.config)?;
+    let mut cfg = Config::load_or_init(&paths.config)?;
+    if cfg!(windows)
+        && !dry_run
+        && phoecord_core::portable::current().is_none()
+        && std::env::var_os("PHOECORD_CONFIG").is_none()
+        && std::env::var_os("PHOECORD_DATA").is_none()
+        && let Err(e) = sync_local_profile(&paths, &mut cfg)
+    {
+        tracing::warn!("Keeping existing plugin choices. Local profile unavailable: {e}");
+    }
     // Early-access Phoenix (ordinary Discord's own): PhoeCord's own Phoenix install into `clients`
     // once, and the "Discord Phoenix (PhoeCord)" shortcut for it.
     let cfg = early_access::startup(&paths, &cfg, l10n).unwrap_or(cfg);
@@ -907,8 +868,6 @@ async fn run(
                 let dir_guard = begin_phoenix_dir(portable, &paths);
                 let r = start_injected(s, l10n);
                 timing::step("client started (in-process)");
-                upgrade::splash_done(&check_paths);
-                let _ = upgrade::spawn_launch_check(&check_paths).join();
                 // Portable: this process stays until the client is gone, to take back the folder
                 // the client made on the PC (M9).
                 if let (Ok(pid), Some(g)) = (&r, dir_guard)
@@ -956,9 +915,6 @@ async fn run(
                     }
                     let r = reuse_proxy(start, &listen, &version, l10n);
                     timing::step("client started (proxy reused)");
-                    upgrade::splash_done(&check_paths);
-                    // The client is up: only now look for a newer PhoeCord, then exit.
-                    let _ = upgrade::spawn_launch_check(&check_paths).join();
                     return r;
                 }
             }
@@ -984,15 +940,7 @@ async fn run(
         eprintln!("{w}");
     }
     timing::step("proxy: token, strings, CA warning");
-    // WASM plugin packages in `<data>/plugins/<id>/`: loaded now, and again on every folder scan.
-    match WasmRuntime::new() {
-        Ok(rt) => proxy.watch_packages(
-            PackageSet::new(rt, proxy.paths.data.join("plugins"))
-                .with_strings(proxy.shared.strings.clone()),
-        ),
-        Err(e) => tracing::warn!("WASM plugins are off: {e:#}"),
-    }
-    timing::step("proxy: WASM runtime and packages");
+    // Only compiled-in plugins run. Do not load or watch packages in writable folders.
     proxy.spawn_reloader();
     // The loader inside the client reports here (Windows only; elsewhere this does nothing).
     // Its message-menu hook (2.3.5) lists and runs plugin entries through this proxy's chain.
@@ -1067,8 +1015,6 @@ async fn run(
         let mut _dir_guard = begin_phoenix_dir(portable, &proxy.paths);
         let pid = start_injected(s, l10n)?;
         timing::step("client started (own proxy)");
-        upgrade::splash_done(&check_paths);
-        drop(upgrade::spawn_launch_check(&check_paths));
         let started = Instant::now();
         // This proxy serves the Phoenix it started: it stops when that Phoenix ends, however it
         // ends (closed, crashed, killed in Task Manager), like a launch of an Electron client.
@@ -1128,8 +1074,6 @@ async fn run(
             .spawn()
             .with_context(|| l10n.t("cli-err-start-discord"))?;
         timing::step("client started (own proxy)");
-        upgrade::splash_done(&check_paths);
-        drop(upgrade::spawn_launch_check(&check_paths));
         tokio::select! {
             status = child.wait() => {
                 let status = status?.to_string();
@@ -1333,6 +1277,10 @@ fn client_start_for(
     use phoecord_installer::Channel;
     use phoecord_installer::discover::is_early_access;
     use phoecord_installer::launch::choose_in;
+    anyhow::ensure!(
+        l.also_inject.is_empty() && cfg.phoenix.also_inject.is_empty(),
+        "Loading additional DLLs is disabled in PhoeCord Local"
+    );
     let clients = phoecord_installer::discover::discover_with(&cfg.clients);
     // `--client` and `--build` are Phoenix's: without a channel they still mean Phoenix, not
     // the Phoenix ordinary Discord was switched to (which runs only its own build).
@@ -1492,17 +1440,12 @@ fn phoenix_start(
     l10n: &Localizer,
 ) -> Result<ClientStart> {
     use phoecord_installer::phoenix;
-    // The first start after a Discord update reads the exe for seconds (the gate-only check, the
-    // structural read, the transport plan): if getting the client ready takes long, the splash
-    // says so. Disarmed once the transport is chosen.
-    let slow_start = SlowStartSplash::arm(paths, l10n);
     let env = phoecord_installer::system::Env::system()?;
     let loader = phoecord_installer::loader::default_source(&env);
     let signatures = cfg!(windows)
         .then(phoecord_core::portable::local_app_data)
         .and_then(phoecord_loader::signatures::default_dir);
-    if let Some(start) =
-        gate_only_start(l, asked, cfg, client, &loader, signatures.as_deref(), l10n)?
+    if let Some(start) = gate_only_start(asked, cfg, client, &loader, signatures.as_deref(), l10n)?
     {
         return Ok(start);
     }
@@ -1529,29 +1472,15 @@ fn phoenix_start(
     };
     let choice = phoenix::choose(&inputs, &mut phoenix::DiskProbe::default())
         .map_err(|e| anyhow::anyhow!(unavailable_line(l10n, &e)))?;
-    drop(slow_start);
     println!("{}", choice_line(l10n, &choice));
     if let Some(e) = &choice.cache_error {
         eprintln!("{}", tf(l10n, "cli-phoenix-cache-failed", &[("why", e)]));
     }
     let in_process = choice.mode == phoecord_loader::choice::Mode::InProcess;
     let proxy = (!in_process).then_some(listen);
-    let also = if l.also_inject.is_empty() {
-        &cfg.phoenix.also_inject
-    } else {
-        &l.also_inject
-    };
-    // A wrong path must stop the launch, not start Phoenix without the mod the user counts on.
-    if let Some(missing) = also.iter().find(|p| !p.is_file()) {
-        anyhow::bail!(tf(
-            l10n,
-            "cli-err-also-inject-missing",
-            &[("path", &missing.display().to_string())]
-        ));
-    }
     Ok(
         match (
-            phoenix::injected(client, &choice, proxy, &cache, also),
+            phoenix::injected(client, &choice, proxy, &cache, &[]),
             in_process,
         ) {
             (Some(s), true) => ClientStart::InProcess(s),
@@ -1597,18 +1526,6 @@ fn phoenix_start(
     let env = phoecord_installer::system::Env::system()?;
     let loader = phoecord_installer::loader::default_source(&env);
     let has_loader = loader.is_file();
-    let also = if l.also_inject.is_empty() {
-        &cfg.phoenix.also_inject
-    } else {
-        &l.also_inject
-    };
-    if let Some(missing) = also.iter().find(|p| !p.is_file()) {
-        anyhow::bail!(tf(
-            l10n,
-            "cli-err-also-inject-missing",
-            &[("path", &missing.display().to_string())]
-        ));
-    }
     // Linux Phoenix has no access screen to pass: gate-only does not apply, every start is full.
     let gate_only = asked == Some(true)
         || phoecord_loader::choice::gate_only_from_env()
@@ -1688,7 +1605,7 @@ fn phoenix_start(
     );
     let cache = paths.data.join(phoecord_installer::phoenix::CACHE_FILE);
     let proxy = (!in_process).then_some(listen);
-    let start = linux_launch::full(client, mode, &loader, proxy, &cache, also)
+    let start = linux_launch::full(client, mode, &loader, proxy, &cache, &[])
         .context("no loader to preload")?;
     Ok(if in_process {
         ClientStart::InProcess(start)
@@ -1761,9 +1678,7 @@ fn warm_mac_locators(
 ) {
     use phoecord_loader::macos::locate;
     let cache = paths.data.join(locate::CACHE_FILE);
-    // A wait of seconds starts: a small window says so, and closes when the client has started.
-    let slow = || first_start_splash(paths, l10n);
-    match locate::cached_or_located_with(Some(&cache), &client.exe, slow) {
+    match locate::cached_or_located_with(Some(&cache), &client.exe, || {}) {
         Ok((_, targets, _)) => println!(
             "{}",
             l10n.t(if targets.core_found() {
@@ -1776,69 +1691,6 @@ fn warm_mac_locators(
             "{}",
             tf(l10n, "cli-phoenix-mac-locate-failed", &[("why", &why)])
         ),
-    }
-}
-
-/// The first start after a Discord update: the locators read the client for seconds before it
-/// starts, so PhoeCord's splash says it is preparing; it closes when the client has started
-/// ([`upgrade::splash_done`]). One window only: an open PhoeCord window shows the splash itself,
-/// else a small one opens. A failure is only logged and the start goes on.
-#[cfg(target_os = "macos")]
-fn first_start_splash(paths: &Paths, l10n: &Localizer) {
-    first_start_splash_at(&paths.data, l10n.language());
-}
-
-/// [`first_start_splash`] with what it needs owned, for the timer thread of [`SlowStartSplash`].
-#[cfg(any(windows, target_os = "macos"))]
-fn first_start_splash_at(data: &std::path::Path, lang: &str) {
-    use phoecord_installer::update_splash as splash;
-    let now = phoecord_installer::update::now();
-    let shown = if splash::window_open(data, now) {
-        splash::mark_started(data, splash::PREPARING, now)
-    } else {
-        splash::start(data, &upgrade::window_exe(), splash::PREPARING, lang, now)
-    };
-    match shown {
-        Ok(()) => tracing::info!("first-start splash shown: the client takes a while to prepare"),
-        Err(e) => tracing::warn!("no first-start splash: {e:#}"),
-    }
-}
-
-/// The splash for a slow start, whatever makes it slow (Windows): armed before the client and
-/// the transport are chosen, it shows the splash if that takes longer than [`Self::AFTER`] (the
-/// structural read, the transport plan or the `.text` hash of a build seen for the first time),
-/// and nothing when the caches answer at once. Dropping it disarms the timer; a splash that was
-/// shown closes when the client starts ([`upgrade::splash_done`]).
-#[cfg(windows)]
-struct SlowStartSplash(std::sync::Arc<std::sync::atomic::AtomicBool>);
-
-#[cfg(windows)]
-impl SlowStartSplash {
-    const AFTER: std::time::Duration = std::time::Duration::from_millis(1500);
-
-    fn arm(paths: &Paths, l10n: &Localizer) -> Self {
-        use std::sync::atomic::Ordering;
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (flag, data, lang) = (done.clone(), paths.data.clone(), l10n.language().to_owned());
-        let spawned = std::thread::Builder::new()
-            .name("phoecord-slow-start".into())
-            .spawn(move || {
-                std::thread::sleep(Self::AFTER);
-                if !flag.load(Ordering::Acquire) {
-                    first_start_splash_at(&data, &lang);
-                }
-            });
-        if let Err(e) = spawned {
-            tracing::warn!("no first-start splash timer: {e}");
-        }
-        Self(done)
-    }
-}
-
-#[cfg(windows)]
-impl Drop for SlowStartSplash {
-    fn drop(&mut self) {
-        self.0.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -1890,7 +1742,6 @@ fn restore_moved_data(client: &phoecord_installer::discover::Client, l10n: &Loca
 /// build no signature table names. `None`: a full start. `--full` and `"off"` never go gate-only.
 #[cfg(not(unix))]
 fn gate_only_start(
-    l: &Launch,
     asked: Option<bool>,
     cfg: &Config,
     client: &phoecord_installer::discover::Client,
@@ -1924,15 +1775,10 @@ fn gate_only_start(
             &[("path", &loader.display().to_string())]
         ));
     }
-    let also = if l.also_inject.is_empty() {
-        &cfg.phoenix.also_inject
-    } else {
-        &l.also_inject
-    };
     Ok(Some(ClientStart::InProcess(gate_only::injected(
         client,
         loader.to_path_buf(),
-        also,
+        &[],
     ))))
 }
 
@@ -2376,6 +2222,38 @@ fn plugins(paths: &Paths, l10n: &Localizer) -> Result<()> {
         );
     }
     println!("\n{}", config_line(l10n, paths));
+    Ok(())
+}
+
+/// Only a local, bounded settings document is consumed. It never chooses files to execute.
+fn sync_local_profile(paths: &Paths, cfg: &mut Config) -> Result<()> {
+    use phoecord_installer::vencord;
+    use std::io::Read;
+    let file = paths.config.with_file_name("sync.json");
+    if !file.is_file() {
+        return Ok(());
+    }
+    let mut text = String::new();
+    let input = std::fs::File::open(file)?;
+    input.take(65537).read_to_string(&mut text)?;
+    anyhow::ensure!(text.len() <= 65536, "profile exceeds 64 KiB");
+    let known: Vec<_> = chain()
+        .manifests()
+        .iter()
+        .map(|m| vencord::Known {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            vencord: m.vencord.clone(),
+            on: cfg.is_enabled(&m.id),
+            settings: m.settings.clone(),
+        })
+        .collect();
+    let mut next = cfg.clone();
+    vencord::apply_local_profile(&text, &known, &mut next)?;
+    if next.plugins != cfg.plugins {
+        next.save(&paths.config)?;
+        *cfg = next;
+    }
     Ok(())
 }
 

@@ -116,7 +116,10 @@ pub fn install_target_with_progress(
     let log = InstallLog::in_dir(&env.data_dir);
     let before = log.read()?.len();
     let ca_pem = step(on, Phase::Certificate, || ensure_ca(env, sys, &log))?;
-    if env.portable {
+    // Local builds leave Windows sign-in and Discord startup entries alone.
+    if env.os == Os::Windows {
+        on(Phase::Autostart, PhaseState::Skipped);
+    } else if env.portable {
         install_autostart(env, sys, &log)?; // logs the skip, writes nothing
         on(Phase::Autostart, PhaseState::Skipped);
     } else {
@@ -142,23 +145,9 @@ pub fn install_target_with_progress(
             Outcome::NotRequested
         }
     };
-    // The chosen install, opened at sign-in instead of Discord's own Run value. On by default; the
-    // user's "off" (the Settings switch, `--no-discord-autostart`) is kept and respected.
-    let discord_autostart = match target {
-        Some(t)
-            if env.os == Os::Windows
-                && !env.portable
-                && !crate::discord_autostart::opted_out(env) =>
-        {
-            Some(step(on, Phase::DiscordAutostart, || {
-                crate::discord_autostart::enable(env, sys, &log, t)
-            })?)
-        }
-        _ => {
-            on(Phase::DiscordAutostart, PhaseState::Skipped);
-            None
-        }
-    };
+    // Discord sign-in is opt-in through Settings only.
+    on(Phase::DiscordAutostart, PhaseState::Skipped);
+    let discord_autostart = None;
     let entries = log.read()?;
     Ok(InstallReport {
         ca_pem,
@@ -214,10 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn windows_sets_run_key() {
-        let (_t, e, sys, _r) = run(Os::Windows);
-        let want = format!("run_key_set PhoeCord \"{}\" run", e.proxy_exe.display());
-        assert!(sys.calls().contains(&want), "{:?}", sys.calls());
+    fn windows_leaves_run_keys_alone() {
+        let (_t, _, sys, _) = run(Os::Windows);
+        assert!(!sys.calls().iter().any(|c| c.starts_with("run_key_")));
     }
 
     #[test]

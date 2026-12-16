@@ -1,0 +1,35 @@
+BetterYouTubeEmbeds	better_youtube_embeds
+CallTimer	call_timer	format
+FakeProfileThemes	fake_profile_themes	nitroFirst
+ForceOwnerCrown	force_owner_crown
+FriendsSince	friends_since
+GameActivityToggle	game_activity_toggle
+GifPaste	gif_paste
+HideMedia	hide_media
+ImageZoom	image_zoom	saveZoomValues	invertScroll	nearestNeighbour	square	zoom	size	zoomSpeed
+iLoveSpam	i_love_spam
+MemberCount	member_count
+MessageLogger	message_logger	keepDeleted	keepEdits	keepAttachments	deleteStyle	inlineEdits	collapseDeleted	ignoreBots	ignoreSelf
+MutualGroupDMs	mutual_group_dms
+NoTrack	no_track
+PermissionsViewer	permissions_viewer	permissionsSortOrder
+PinDMs	pin_dms
+PlainFolderIcon	plain_folder_icon
+PlatformIndicators	platform_indicators
+RelationshipNotifier	relationship_notifier	friends	servers	groups
+ReviewDB	review_db	showWarning	hideBlockedUsers	hideTimestamps
+RoleColorEverywhere	role_color_everywhere	chatMentions	memberList	voiceUsers	reactorsList	pollResults	colorChatMessages
+ServerListIndicators	server_list_indicators	mode
+SilentTyping	silent_typing	isEnabled	showIcon
+SortFriendRequests	sort_friend_requests	showDates
+SpotifyControls	spotify_controls
+Translate	translate
+UnlockedAvatarZoom	unlocked_avatar_zoom	zoomMultiplier
+UserVoiceShow	user_voice_show	showInUserProfileModal	showInMemberList	showInMessages
+USRBG	usrbg	nitroFirst
+ValidReply	valid_reply
+ValidUser	valid_user
+ViewIcons	view_icons	format	imgSize
+VoiceMessages	voice_messages
+VolumeBooster	volume_booster	multiplier
+WhoReacted	who_reacted

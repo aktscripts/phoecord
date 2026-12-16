@@ -223,7 +223,11 @@ impl Paths {
             portable.map(|p| p.config_file()).unwrap_or_else(|| {
                 dirs::config_dir()
                     .unwrap_or_else(|| PathBuf::from("."))
-                    .join("phoecord")
+                    .join(if cfg!(windows) {
+                        "PhoeCordLocal"
+                    } else {
+                        "phoecord"
+                    })
                     .join("config.toml")
             })
         });
@@ -231,7 +235,11 @@ impl Paths {
             portable.map(|p| p.phoecord_data()).unwrap_or_else(|| {
                 dirs::data_dir()
                     .unwrap_or_else(|| PathBuf::from("."))
-                    .join("phoecord")
+                    .join(if cfg!(windows) {
+                        "PhoeCordLocal"
+                    } else {
+                        "phoecord"
+                    })
             })
         });
         Paths { config, data }

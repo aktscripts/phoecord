@@ -57,7 +57,9 @@ pub mod fix_spotify_embeds;
 pub mod follow_user;
 pub mod force_owner_crown;
 pub mod friend_invites;
+pub mod friends_since;
 pub mod full_search_context;
+pub mod game_activity_toggle;
 pub mod gif_names;
 pub mod gif_paste;
 pub mod gif_provider_switcher;
@@ -196,6 +198,36 @@ mod testutil;
 /// and language, `crates/phoecord-plugins/i18n/<lang>/<plugin id>.ftl`. A plugin without a file
 /// has no strings of its own. `scripts/check_i18n.py` checks `ru` (and `pl`) against `en`.
 pub const I18N: &[(&str, &str, &str)] = &[
+    (
+        "friends_since",
+        "en",
+        include_str!("../i18n/en/friends_since.ftl"),
+    ),
+    (
+        "friends_since",
+        "ru",
+        include_str!("../i18n/ru/friends_since.ftl"),
+    ),
+    (
+        "friends_since",
+        "pl",
+        include_str!("../i18n/pl/friends_since.ftl"),
+    ),
+    (
+        "game_activity_toggle",
+        "en",
+        include_str!("../i18n/en/game_activity_toggle.ftl"),
+    ),
+    (
+        "game_activity_toggle",
+        "ru",
+        include_str!("../i18n/ru/game_activity_toggle.ftl"),
+    ),
+    (
+        "game_activity_toggle",
+        "pl",
+        include_str!("../i18n/pl/game_activity_toggle.ftl"),
+    ),
     (
         "permissions_viewer",
         "en",
@@ -2137,6 +2169,8 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
         Box::new(unsuppress_embeds),
         Box::new(custom_rpc),
         Box::new(music_rich_presence),
+        Box::new(friends_since::FriendsSince::default()),
+        Box::new(game_activity_toggle::GameActivityToggle::default()),
         // Their `/phoecord` commands answer with what the plugin computed in the chain
         // (`kept_answer`), so they must run there too.
         Box::new(petpet),

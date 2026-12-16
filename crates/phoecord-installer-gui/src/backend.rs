@@ -404,10 +404,6 @@ pub enum Msg {
     DiscordAutostart(Result<(), String>),
     Launched(Result<(), Box<LaunchFailure>>),
     Plugin(crate::packages::Msg),
-    /// PhoeCord's own update (`crate::update`).
-    Update(crate::update::Note),
-    /// The "Check for updates" button finished.
-    UpdateChecked(crate::update::CheckState),
     /// The supported Discord build (`crate::discord_build`).
     DiscordBuild(crate::discord_build::Event),
     /// "Collect logs" finished: the zip, or why there is none.

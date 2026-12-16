@@ -96,12 +96,6 @@ pub enum Flow {
 pub enum Dialog {
     /// Confirm installing a staged plugin.
     Plugin(Box<Candidate>),
-    /// "Install from link".
-    Link {
-        url: String,
-        error: Option<String>,
-        busy: bool,
-    },
     RemovePlugin {
         id: String,
         name: String,
@@ -159,8 +153,6 @@ pub struct App {
     pub config: Config,
     pub search: String,
     pub plugin_busy: bool,
-    /// The community catalog (`tabs/catalog.rs`).
-    pub catalog: crate::tabs::catalog::State,
     /// "Open Discord" was clicked and its first seconds are being watched.
     pub launching: bool,
     /// "Collect logs" is running (`tabs/logs.rs`).
@@ -175,11 +167,6 @@ pub struct App {
     pub sounds: crate::sound::Sounds,
     /// The themes tab (`tabs/themes.rs`).
     pub themes: crate::tabs::themes::State,
-    /// PhoeCord's own updates: the latest note and the last error (`crate::update`).
-    pub update_note: Option<crate::update::Note>,
-    pub update_error: Option<String>,
-    /// The "Check for updates" button's state (`crate::update::check_now`).
-    pub update_check: crate::update::CheckState,
     /// What the window offers (portable mode hides what would write to the PC).
     pub actions: crate::portable_ui::Actions,
     /// Phoenix Stable and Canary and their downloads (`crate::discord_build`).
@@ -199,11 +186,7 @@ pub const TAB_AGE: &str = "tab-age";
 const SOUNDS_KEY: &str = "ui_sounds";
 
 impl App {
-    pub fn new(
-        cc: &eframe::CreationContext<'_>,
-        mode: crate::backend::Mode,
-        notes: Vec<crate::update::Note>,
-    ) -> App {
+    pub fn new(cc: &eframe::CreationContext<'_>, mode: crate::backend::Mode) -> App {
         theme::apply(&cc.egui_ctx);
         let reduce_motion = cc
             .storage
@@ -261,7 +244,6 @@ impl App {
             config,
             search: String::new(),
             plugin_busy: false,
-            catalog: Default::default(),
             launching: false,
             collecting_logs: false,
             leaving: HashSet::new(),
@@ -273,9 +255,6 @@ impl App {
                 cc.storage
                     .and_then(|s| s.get_string(crate::tabs::themes::STORE_KEY)),
             ),
-            update_note: None,
-            update_error: None,
-            update_check: crate::update::CheckState::Idle,
             actions,
             discord: crate::discord_build::State::default(),
             dialog: None,
@@ -299,46 +278,11 @@ impl App {
             }
         }
         app.pending_open = app.backend.mode.open.clone();
-        app.update_error = crate::update::last_error(&app.backend.mode);
-        for n in notes {
-            app.update_noted(&cc.egui_ctx, n);
-        }
-        crate::update::check_in_background(&app.backend);
         app
-    }
-
-    /// Show an update note as a toast and keep it for the Settings line.
-    fn update_noted(&mut self, ctx: &egui::Context, n: crate::update::Note) {
-        use crate::update::Note;
-        let (text, tone) = match &n {
-            Note::Applied { from, to } => (
-                self.tr
-                    .f("gui-update-applied", &[("from", from), ("to", to)]),
-                Tone::Ok,
-            ),
-            Note::Failed(why) => (
-                self.tr.f("gui-update-failed", &[("why", why)]),
-                Tone::Danger,
-            ),
-            Note::Ready(v) => (
-                self.tr.f("gui-update-ready", &[("version", v)]),
-                Tone::Neutral,
-            ),
-            Note::Manual { version, .. } => (
-                self.tr.f("gui-update-manual", &[("version", version)]),
-                Tone::Neutral,
-            ),
-        };
-        if let Note::Failed(why) = &n {
-            self.update_error = Some(why.clone());
-        }
-        self.toast(ctx, text, tone);
-        self.update_note = Some(n);
     }
 
     pub fn reload_plugins(&mut self) {
         self.packages = self.store.list();
-        self.catalog.refresh_marks(&self.packages);
         if let Ok(c) = Config::load(&self.store.config) {
             self.config = c;
         }
@@ -405,18 +349,6 @@ impl App {
         });
     }
 
-    pub fn stage_url(&mut self, url: String) {
-        self.plugin_busy = true;
-        let store = self.store.clone();
-        self.backend.plugin_job("download", move || {
-            packages::Msg::Staged(
-                packages::download(&url)
-                    .and_then(|b| store.stage_zip(&b, &App::verify))
-                    .map(Box::new),
-            )
-        });
-    }
-
     /// Plain words for a package error, with what to do next.
     pub fn package_error(&self, e: &packages::Error) -> String {
         use packages::Error as E;
@@ -442,25 +374,7 @@ impl App {
 
     fn handle(&mut self, ctx: &egui::Context, m: Msg) {
         match m {
-            Msg::Update(n) => self.update_noted(ctx, n),
             Msg::LogsCollected(r) => self.logs_collected(ctx, r),
-            Msg::UpdateChecked(st) => {
-                // No toast: the answer is on the button's line in Settings.
-                match &st {
-                    crate::update::CheckState::Available(v) => {
-                        self.update_note = Some(crate::update::Note::Ready(v.clone()));
-                        self.update_error = None;
-                    }
-                    crate::update::CheckState::Manual { version, page } => {
-                        self.update_note = Some(crate::update::Note::Manual {
-                            version: version.clone(),
-                            page: page.clone(),
-                        });
-                    }
-                    _ => {}
-                }
-                self.update_check = st;
-            }
             Msg::DiscordBuild(e) => {
                 let now = ctx.input(|i| i.time);
                 if let Some(v) = self.discord.handle(e, now) {
@@ -549,12 +463,7 @@ impl App {
                     }
                     packages::Msg::Staged(Err(e)) => {
                         let text = self.package_error(&e);
-                        if let Some(Dialog::Link { error, busy, .. }) = &mut self.dialog {
-                            *error = Some(text);
-                            *busy = false;
-                        } else {
-                            self.toast(ctx, text, Tone::Danger);
-                        }
+                        self.toast(ctx, text, Tone::Danger);
                     }
                     packages::Msg::Installed(Ok(id)) => {
                         self.reload_plugins();
@@ -568,11 +477,6 @@ impl App {
                         self.leaving.remove(&id);
                         let t = self.tr.f("gui-toast-plugin-removed", &[("name", &name)]);
                         self.toast(ctx, t, Tone::Neutral);
-                    }
-                    packages::Msg::Index(r) => {
-                        // The error's words are shown in the list.
-                        let r = r.map(|i| *i).map_err(|e| self.package_error(&e));
-                        self.catalog.loaded(r);
                     }
                     packages::Msg::Installed(Err(e)) | packages::Msg::Removed(Err(e)) => {
                         self.leaving.clear();
@@ -1222,7 +1126,6 @@ impl eframe::App for App {
         self.drop_overlay(ctx);
         self.toasts(ctx);
         crate::splash::show(ctx);
-        crate::update_splash::overlay(ctx, &self.backend.mode.paths().data, &self.tr);
         #[cfg(debug_assertions)]
         crate::devshot::frame(ctx);
     }

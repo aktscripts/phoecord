@@ -56,7 +56,7 @@ impl Sources {
         let mut info = vec![
             (
                 "phoecord".to_string(),
-                crate::update::current_version().to_string(),
+                env!("CARGO_PKG_VERSION").to_string(),
             ),
             (
                 "os".to_string(),

@@ -60,7 +60,7 @@ lang-source-default = по умолчанию
 cmd-about = Плагины в стиле Vencord для Discord через локальный прокси
 cmd-run = Запустить прокси (по умолчанию). Направьте Discord на него: `--proxy-server=http://127.0.0.1:18463`
 cmd-launch = Запустить прокси и Discord через него (сначала закройте Discord). Можно указать команду клиента
-cmd-setup = Первая настройка: создать конфиг и локальный сертификат CA, добавить его в доверенные и включить запуск прокси при входе
+cmd-setup = Создать конфигурацию и добавить локальный центр сертификации в доверенные
 cmd-uninstall = Отменить всё, что сделал `setup`: автозапуск, доверие к CA, созданные файлы (ваш конфиг останется)
 cmd-trust = Добавить локальный сертификат CA в хранилища, которые использует Discord
 cmd-untrust = Убрать локальный сертификат CA из этих хранилищ
@@ -421,7 +421,7 @@ gui-cancel = Отмена
 gui-close = Закрыть
 gui-save = Сохранить
 gui-plugins-title = Плагины
-gui-plugins-sub = Включайте и выключайте плагины или добавьте новый из файла или по ссылке. Изменения применяются без перезапуска Discord.
+gui-plugins-sub = Включайте плагины, импортируйте настройки Vencord или добавьте проверенный файл с компьютера.
 gui-plugins-from-file = Установить из файла
 gui-plugins-from-link = По ссылке
 gui-plugins-pick-title = Выберите плагин (.zip или plugin.toml)
@@ -675,11 +675,9 @@ dev-inject-err-windows-only = phoecord dev inject работает только 
 dev-inject-ok = внедрено в pid { $pid } за { $ms } мс
 
 # Каталог плагинов (1.3.11): `phoecord install | update | remove | catalog` и список «Каталог» в окне.
-cmd-install = Поставить плагин из каталога по id или по https://-ссылке на .zip
-cmd-update = Обновить плагины из каталога, у которых есть новая версия (все или один)
+cmd-install = Установить плагин из локального пакета
 cmd-remove = Удалить установленный пакет плагина (`uninstall` отменяет `setup`)
-cmd-catalog = Показать каталог плагинов сообщества и что из него установлено
-cli-arg-install-target = id из каталога (см. `phoecord catalog`), https://-ссылка на .zip или путь к пакету
+cli-arg-install-target = Локальный файл или папка плагина
 cli-arg-update-id = Только этот плагин (по умолчанию: все плагины из каталога с обновлением)
 cli-arg-remove-id = id плагина (см. `phoecord plugins`)
 cli-arg-yes = Не спрашивать: вы прочли, что просит плагин, и согласны
@@ -823,40 +821,10 @@ cli-signatures-broken = { $file }: загрузчик его пропустит:
 
 # phoecord upgrade / stop (задача 2.4.5)
 cmd-stop = Остановить запущенный прокси PhoeCord этой установки
-cmd-upgrade = Проверить новый релиз PhoeCord сейчас и скачать его (установится при следующем запуске)
 cli-stop-none = Прокси PhoeCord не запущен
-cli-upgrade-applied = PhoeCord обновлён с { $from } до { $to }
-cli-upgrade-installing = Устанавливается PhoeCord { $version }; прокси запустится снова, когда установка закончится
-cli-upgrade-installing-launch = Устанавливается PhoeCord { $version }; Discord запустится, когда установка закончится
-cli-upgrade-later-client-running = PhoeCord { $version } скачан; он установится, когда Discord не будет запущен
-cli-resume-launch-none = Запускать нечего: ни один запуск не ждёт обновления
-cli-upgrade-failed = Обновление не установилось: { $why }
-cli-upgrade-use-window = PhoeCord { $version } скачан. Откройте окно PhoeCord, чтобы установить его (оно спросит пароль)
-cli-upgrade-up-to-date = PhoeCord { $version } — самая новая версия
-cli-upgrade-ready = PhoeCord { $version } скачан и сверен с SHA256SUMS. Он установится при следующем запуске Discord через PhoeCord, если другой Discord не открыт, или при запуске окна PhoeCord или `phoecord run`
-cli-upgrade-auto-off = Автообновления выключены (`[update] auto = false` в config.toml), поэтому он подождёт, пока вы их не включите или не установите его сами
-cli-upgrade-manual = Вышел PhoeCord { $version }. Эта копия не обновляется сама; скачайте его на { $page }
-cli-upgrade-refused = обновление отклонено: { $why }
-cli-upgrade-check-failed = проверка обновлений не удалась: { $why }
 
 # Обновления самого PhoeCord (задача 2.4.5)
-gui-settings-update = Обновления
-gui-settings-update-hint = Раз в час PhoeCord проверяет новый релиз на GitHub, скачивает его, сверяет с SHA256SUMS релиза и устанавливает при следующем открытии этого окна. «Проверить обновления» делает то же самое прямо сейчас. Проверка сообщает GitHub ваш IP-адрес.
-gui-settings-update-check = Проверить обновления
-gui-settings-update-checking = Проверяю…
-gui-settings-update-uptodate = У вас последняя версия PhoeCord ({ $version }).
-gui-settings-update-available = Вышел PhoeCord { $version }.
-gui-settings-update-now = Обновить сейчас
-gui-settings-update-portable = PhoeCord Portable обновляет его лаунчер, а не это окно.
 gui-portable-note = Портативный режим: PhoeCord ничего не пишет на этот компьютер, поэтому это выключено. Открывайте Discord из этого окна или из лаунчера PhoeCord Portable.
-gui-settings-update-check-failed = Не удалось проверить: { $why }
-gui-settings-update-switch = Устанавливать обновления автоматически
-gui-settings-update-version = Это PhoeCord { $version }.
-gui-settings-update-manual = Вышел PhoeCord { $version }. Эта копия не обновляется сама: { $page }
-gui-update-applied = PhoeCord обновлён с { $from } до { $to }.
-gui-update-failed = Обновление не установилось: { $why }
-gui-update-ready = PhoeCord { $version } скачан. Он установится при следующем открытии этого окна.
-gui-update-manual = Вышел PhoeCord { $version }. Подробнее в настройках.
 gui-splash-updating = Обновляем PhoeCord до { $version }…
 gui-splash-preparing = Готовим PhoeCord к первому запуску…
 gui-splash-failed = Обновление не установилось. Всё равно запускаем Discord.
@@ -918,7 +886,6 @@ cli-phoenix-install-there = Discord Phoenix уже установлен в { $pa
 cli-phoenix-installed = Discord Phoenix { $version } установлен в { $path }. Откройте его ярлыком «Discord Phoenix (PhoeCord)» или командой: phoecord launch --channel phoenix
 cli-arg-release = Какой релиз Discord Phoenix брать: stable (по умолчанию) или canary; важнее, чем [phoenix] release в config.toml
 cmd-phoenix-update = Скачать самую новую сборку релиза Discord Phoenix для следующего запуска
-cmd-resume-launch = Запустить Discord так, как просил запуск, уступивший место обновлению PhoeCord (его вызывает установщик)
 cli-phoenix-update-downloading = Discord Phoenix: скачивается самая новая сборка { $release } ({ $pct }%)
 cli-phoenix-update-done = Discord Phoenix: сборка { $release } { $version } скачана и сверена с SHA-256 от Discord
 cli-phoenix-update-current = Discord Phoenix: у { $release } уже самая новая сборка, { $version }
@@ -1195,8 +1162,6 @@ phoenix-pc-full-ready = Загружать все серверы целиком 
 phoenix-pc-full-ready-hint = Без этого плагины не могут читать серверы. Если выключить, первая загрузка Discord станет меньше.
 phoenix-pc-analytics = Блокировать аналитику Discord
 phoenix-pc-analytics-hint = Отключает слежку Discord и отчёты о сбоях (плагин NoTrack).
-phoenix-pc-updates = Устанавливать обновления PhoeCord автоматически
-phoenix-pc-updates-hint = Раз в день PhoeCord ищет новый подписанный релиз и ставит его при следующем запуске.
 phoenix-pc-transport = Как PhoeCord подключается к Discord
 phoenix-pc-transport-hint = «Автоматически» выбирает при каждом запуске. Через прокси работает всегда; внутри Discord нужны все хуки этой сборки Phoenix.
 phoenix-pc-transport-auto = Автоматически
@@ -1304,9 +1269,6 @@ phoenix-plugins-authors = Авторы
 phoenix-plugins-tag-network = Сеть
 phoenix-plugins-tag-ui = На экране
 phoenix-plugins-tag-theme = Тема
-phoenix-plugins-link-page = phoecord.dev ↗
-phoenix-site-base = https://phoecord.dev/ru
-phoenix-plugins-link-source = Исходник ↗
 phoenix-section-removed = Пакет { $name } удалён.
 phoenix-section-theme-imported = Тема импортирована под именем { $id }.
 phoenix-section-theme-skipped = Не перенесено CSS-переменных: { $count }.
@@ -1536,7 +1498,6 @@ gui-settings-desktop-shortcut-switch = Держать ярлык на рабоч
 
 cli-autostart-portable = Автозапуск недоступен в портативном режиме: PhoeCord Portable ничего не пишет на этот компьютер, поэтому при входе в систему не запускается.
 cli-uninstall-portable = Портативный режим: на этот компьютер ничего не устанавливалось, удалять нечего. Чтобы убрать PhoeCord Portable, закройте Discord и удалите его папку.
-cli-upgrade-portable = Портативный режим: PhoeCord сам не обновляется. Обновления приходят из лаунчера PhoeCord Portable.
 
 # The "PhoeCord themes" section of the themes tab: built-in and saved Phoenix themes.
 gui-pt-title = Темы PhoeCord

@@ -224,6 +224,62 @@ pub fn apply(cfg: &mut Config, imp: &Imported) -> Result<()> {
     Ok(())
 }
 
+/// Mirror only the reviewed built-ins shared with the tray app, including explicit off switches.
+/// No arbitrary text, lists, plugin paths or unrecognised IDs are imported from the sidecar.
+pub fn apply_local_profile(text: &str, known: &[Known], cfg: &mut Config) -> Result<()> {
+    let root: serde_json::Value = serde_json::from_str(text)?;
+    let source = root
+        .get("plugins")
+        .and_then(serde_json::Value::as_object)
+        .context("missing plugin preferences")?;
+    for row in include_str!("../../../desktop/plugins.tsv").lines() {
+        let mut fields = row.split_whitespace();
+        let (Some(name), Some(id)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let Some(k) = known
+            .iter()
+            .find(|k| k.id == id && k.vencord.as_deref() == Some(name))
+        else {
+            continue;
+        };
+        let Some(opts) = source.get(name).and_then(serde_json::Value::as_object) else {
+            continue;
+        };
+        let Some(enabled) = opts.get("enabled").and_then(serde_json::Value::as_bool) else {
+            continue;
+        };
+        cfg.set_enabled(id, enabled)?;
+        if !enabled {
+            continue;
+        }
+        for spec in &k.settings {
+            if !fields.clone().any(|field| field == spec.key) {
+                continue;
+            }
+            let Some((key, value)) = opts.iter().find(|(key, _)| {
+                key.as_str() != "enabled" && (key.as_str() == spec.key || snake(key) == spec.key)
+            }) else {
+                continue;
+            };
+            let safe = value.is_boolean()
+                || value.as_f64().is_some_and(|v| v.abs() <= 10000.0)
+                || (matches!(spec.kind, SettingKind::Choice)
+                    && value.is_string()
+                    && matches!(
+                        (id, key.as_str()),
+                        ("message_logger", "deleteStyle")
+                            | ("server_list_indicators", "mode")
+                            | ("view_icons", "format" | "imgSize")
+                    ));
+            if safe && let Some(converted) = convert(spec, value) {
+                cfg.set_plugin_setting(id, &spec.key, converted)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +381,28 @@ mod tests {
         "NoTrack":{"enabled":true},"ClearURLs":{"enabled":false},
         "MessageLogger":{"enabled":true},"Settings":{"enabled":true},
         "CommandsAPI":{"enabled":true}}}"#;
+
+    #[test]
+    fn tray_import_is_bounded_by_the_shared_list() {
+        let mut cfg = Config::default();
+        let known = known(false);
+        apply_local_profile(
+            r#"{"plugins":{"FakeNitro":{"enabled":true},"NoTrack":{"enabled":false}}}"#,
+            &known,
+            &mut cfg,
+        )
+        .unwrap();
+        assert!(!cfg.is_enabled("fake_nitro"));
+        assert!(!cfg.is_enabled("no_track"));
+        apply_local_profile(
+            r#"{"plugins":{"NoTrack":{"enabled":true}}}"#,
+            &known,
+            &mut cfg,
+        )
+        .unwrap();
+        assert!(cfg.is_enabled("no_track"));
+        assert!(apply_local_profile("{}", &known, &mut cfg).is_err());
+    }
 
     #[test]
     fn imports_names_and_settings() {

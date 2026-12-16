@@ -180,13 +180,11 @@ impl State {
         let client = phoenix.clone();
         backend.spawn_job("discord-build-check", move || {
             let dry = mode.is_dry();
-            // Discord publishes Phoenix for Windows, Linux and macOS (`platform=osx`, arm64 and
-            // x64); elsewhere there is nothing to read.
-            let latest = if dry || !cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+            // Opening the window must not check any remote build feed.
+            let latest = if dry {
                 Ok(dry_distro())
             } else {
-                discord_build::latest(&HttpRange, rules::channel(release))
-                    .map_err(|e| format!("{e:#}"))
+                Err("PhoeCord Local disables automatic build checks".into())
             };
             let installed = client.version.as_deref().map(|v| (client.exe.as_path(), v));
             let builds = rules::builds_of(release, installed, &client.root);

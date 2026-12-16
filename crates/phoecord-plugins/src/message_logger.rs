@@ -309,18 +309,14 @@ impl Cache {
     }
 }
 
-#[derive(Default)]
-struct MarkMap {
-    items: HashMap<u64, Mark>,
-    /// The ids in `items`, the one set longest ago first.
-    order: VecDeque<u64>,
-}
+mod mark_map;
+use mark_map::MarkMap;
 
 /// The deleted and edited messages by id, for a UI that marks their rows, as the settings show
 /// them (a message the ignore settings skip has no mark).
 #[derive(Default)]
 pub struct Marks {
-    map: Mutex<MarkMap>,
+    map: Mutex<MarkMap<Mark>>,
     /// How many UIs show the marks (the row hook in this process, or each loader subscribed to
     /// them over the proxy's pipe), so the messages' text need not.
     in_rows: AtomicUsize,
@@ -345,7 +341,7 @@ const LIVE_PER_CHANNEL: usize = 64;
 const LIVE_CHANNELS: usize = 256;
 
 impl Marks {
-    fn lock(&self) -> std::sync::MutexGuard<'_, MarkMap> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, MarkMap<Mark>> {
         self.map.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -458,9 +454,8 @@ impl Marks {
     /// Every mark with its id, the one set longest ago first: what the proxy pushes to the loader.
     pub fn all(&self) -> Vec<(u64, Mark)> {
         let map = self.lock();
-        map.order
-            .iter()
-            .filter_map(|id| map.items.get(id).map(|m| (*id, m.clone())))
+        map.ids()
+            .filter_map(|id| map.get(id).map(|m| (id, m.clone())))
             .collect()
     }
 
@@ -475,22 +470,21 @@ impl Marks {
     }
 
     pub fn get(&self, id: u64) -> Option<Mark> {
-        self.lock().items.get(&id).cloned()
+        self.lock().get(id).cloned()
     }
 
     /// Whether `id` is a message kept after its deletion: the client's own logic must not pick
     /// it (edit-last, task 2.4.11), and "Remove Deleted Message" is drawn on it.
     pub fn is_deleted(&self, id: u64) -> bool {
-        self.lock().items.get(&id).is_some_and(|mark| mark.deleted)
+        self.lock().get(id).is_some_and(|mark| mark.deleted)
     }
 
     /// The marked messages of a channel, in no particular order.
     pub fn in_channel(&self, channel: u64) -> Vec<u64> {
         self.lock()
-            .items
             .iter()
             .filter(|(_, mark)| mark.channel_id == channel)
-            .map(|(&id, _)| id)
+            .map(|(id, _)| id)
             .collect()
     }
 
@@ -541,56 +535,34 @@ impl Marks {
     /// Every marked message, the one set longest ago first: what the loader's copy of the menu
     /// gate holds.
     pub fn ids(&self) -> Vec<u64> {
-        self.lock().order.iter().copied().collect()
+        self.lock().ids().collect()
     }
 
     /// Every message marked deleted.
     pub fn deleted_ids(&self) -> Vec<u64> {
         let map = self.lock();
-        map.order
-            .iter()
-            .copied()
-            .filter(|id| map.items.get(id).is_some_and(|m| m.deleted))
+        map.ids()
+            .filter(|&id| map.get(id).is_some_and(|m| m.deleted))
             .collect()
     }
 
     fn remove(&self, id: u64) -> Option<Mark> {
-        let mark = {
-            let mut map = self.lock();
-            let mark = map.items.remove(&id)?;
-            map.order.retain(|&known| known != id);
-            mark
-        };
+        let mark = self.lock().remove(id)?;
         crate::menu_gate::changed();
         Some(mark)
     }
 
     /// Replace the mark of `id`, keeping at most `cap` marks.
     fn set(&self, id: u64, mark: Mark, cap: usize) {
-        let mut map = self.lock();
-        if map.items.get(&id) == Some(&mark) {
-            return;
+        if self.lock().set(id, mark, cap) {
+            crate::menu_gate::changed();
         }
-        if map.items.insert(id, mark).is_some() {
-            map.order.retain(|&known| known != id);
-        }
-        map.order.push_back(id);
-        while map.items.len() > cap {
-            let Some(oldest) = map.order.pop_front() else {
-                break;
-            };
-            map.items.remove(&oldest);
-        }
-        drop(map);
         crate::menu_gate::changed();
     }
 
     /// Every mark goes.
     pub fn clear(&self) {
-        let mut map = self.lock();
-        map.items.clear();
-        map.order.clear();
-        drop(map);
+        self.lock().clear();
         crate::menu_gate::changed();
     }
 }

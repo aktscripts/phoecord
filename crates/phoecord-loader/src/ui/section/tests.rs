@@ -159,9 +159,6 @@ fn the_phoecord_page_has_actions_choices_the_switch_and_the_proxy_as_text() {
     assert_unique(&page);
     for press in [
         Press::Quick(QuickAction::OpenSettingsFolder),
-        Press::Quick(QuickAction::SourceCode),
-        Press::Quick(QuickAction::Star),
-        Press::Quick(QuickAction::Community),
         Press::AskRestart,
         Press::Language(None),
         Press::Language(Some("ru".into())),
@@ -196,7 +193,7 @@ fn restart_asks_first_and_yes_restarts() {
     assert!(state.press(&Press::No, true).is_none());
     assert!(state.press(&Press::Yes, true).is_none(), "said no");
     state.press(&Press::AskRestart, true);
-    state.press(&Press::Quick(QuickAction::SourceCode), true);
+    state.press(&Press::Quick(QuickAction::OpenSettingsFolder), true);
     assert!(state.pending.is_none(), "another click leaves the confirm");
 }
 
@@ -692,16 +689,6 @@ fn every_string_of_the_drawing_is_in_english_and_russian() {
             assert!(tr.try_t(key).is_some(), "{lang}: {key} missing");
         }
     }
-}
-
-#[test]
-fn a_plugins_site_page_is_named_as_the_site_names_it() {
-    assert_eq!(site_slug("ClearURLs"), "ClearURLs");
-    assert_eq!(
-        site_slug("WebRichPresence (arRPC)"),
-        "WebRichPresence-arRPC"
-    );
-    assert_eq!(site_slug("  a -- b  "), "a-b");
 }
 
 #[test]

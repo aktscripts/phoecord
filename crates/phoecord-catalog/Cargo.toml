@@ -16,12 +16,12 @@ anyhow.workspace = true
 semver = "1"
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.11"
 toml = "1.2"
-ureq = { version = "3", default-features = false, features = ["rustls"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+sha2 = "0.11"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 tempfile = "3"
 
 [lints]

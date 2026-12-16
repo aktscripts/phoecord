@@ -55,7 +55,7 @@ lang-source-default = default
 cmd-about = Vencord-style plugins for Discord, through a local proxy
 cmd-run = Run the proxy (the default). Point Discord at it with `--proxy-server=http://127.0.0.1:18463`
 cmd-launch = Run the proxy and start Discord through it (quit Discord first). Optional: the client command
-cmd-setup = First-time setup: write the config, make the local CA, trust it and start the proxy at login
+cmd-setup = Create the configuration and trust a local certificate authority
 cmd-uninstall = Undo everything `setup` did: autostart, CA trust, the files it created (your config stays)
 cmd-trust = Trust the local CA in the certificate stores Discord uses
 cmd-untrust = Remove the local CA from those stores
@@ -416,7 +416,7 @@ gui-cancel = Cancel
 gui-close = Close
 gui-save = Save
 gui-plugins-title = Plugins
-gui-plugins-sub = Switch plugins on and off, or add one from a file or a link. Changes apply without restarting Discord.
+gui-plugins-sub = Switch plugins on or off, import Vencord settings, or add a trusted local file.
 gui-plugins-from-file = Install from file
 gui-plugins-from-link = From a link
 gui-plugins-pick-title = Pick a plugin (.zip or plugin.toml)
@@ -670,11 +670,9 @@ dev-inject-err-windows-only = phoecord dev inject is Windows-only
 dev-inject-ok = injected into pid { $pid } in { $ms } ms
 
 # Plugin catalog (1.3.11): `phoecord install | update | remove | catalog`, and the Catalog list in the window.
-cmd-install = Install a plugin from the catalog by id, or from an https:// link to a .zip
-cmd-update = Update catalog plugins that have a newer version (all, or the one given)
+cmd-install = Install a plugin from a local package
 cmd-remove = Remove an installed plugin package (`uninstall` undoes `setup`)
-cmd-catalog = List the community plugin catalog and what is installed
-cli-arg-install-target = A catalog id (see `phoecord catalog`), an https:// link to a .zip, or a path to a package
+cli-arg-install-target = Local plugin file or directory
 cli-arg-update-id = Only this plugin (default: every catalog plugin with an update)
 cli-arg-remove-id = The plugin's id (see `phoecord plugins`)
 cli-arg-yes = Do not ask: you have read what the plugin asks for and accept it
@@ -818,40 +816,10 @@ cli-signatures-broken = { $file }: skipped by the loader: { $why }
 
 # phoecord upgrade / stop (task 2.4.5)
 cmd-stop = Stop the running PhoeCord proxy of this install
-cmd-upgrade = Check for a new PhoeCord release now and download it (it is installed at the next start)
 cli-stop-none = No PhoeCord proxy is running
-cli-upgrade-applied = PhoeCord was updated from { $from } to { $to }
-cli-upgrade-installing = Installing PhoeCord { $version }; the proxy starts again when it is done
-cli-upgrade-installing-launch = Installing PhoeCord { $version }; Discord starts when it is done
-cli-upgrade-later-client-running = PhoeCord { $version } is downloaded; it installs when no Discord is running
-cli-resume-launch-none = Nothing to start: no launch is waiting for an update
-cli-upgrade-failed = The update could not be installed: { $why }
-cli-upgrade-use-window = PhoeCord { $version } is downloaded. Open the PhoeCord window to install it (it asks for your password)
-cli-upgrade-up-to-date = PhoeCord { $version } is the newest release
-cli-upgrade-ready = PhoeCord { $version } is downloaded and checked against SHA256SUMS. It is installed the next time you start Discord through PhoeCord while no Discord runs, or when the PhoeCord window or `phoecord run` starts
-cli-upgrade-auto-off = Automatic updates are off (`[update] auto = false` in config.toml), so it waits until you turn them on or install it yourself
-cli-upgrade-manual = PhoeCord { $version } is out. This copy is not updated automatically; download it from { $page }
-cli-upgrade-refused = the update was refused: { $why }
-cli-upgrade-check-failed = the update check failed: { $why }
 
 # Updates of PhoeCord itself (task 2.4.5)
-gui-settings-update = Updates
-gui-settings-update-hint = PhoeCord checks GitHub for a new release once an hour, downloads it, checks it against the release's SHA256SUMS and installs it the next time this window opens. "Check for updates" does the same right now. The check tells GitHub your IP address.
-gui-settings-update-check = Check for updates
-gui-settings-update-checking = Checking…
-gui-settings-update-uptodate = PhoeCord is up to date ({ $version }).
-gui-settings-update-available = PhoeCord { $version } is available.
-gui-settings-update-now = Update now
-gui-settings-update-portable = PhoeCord Portable is updated by its launcher, not from this window.
 gui-portable-note = Portable mode: PhoeCord writes nothing to this PC, so this is off. Open Discord from this window or from the PhoeCord Portable launcher.
-gui-settings-update-check-failed = The check failed: { $why }
-gui-settings-update-switch = Install updates automatically
-gui-settings-update-version = This is PhoeCord { $version }.
-gui-settings-update-manual = PhoeCord { $version } is out. This copy is not updated automatically: { $page }
-gui-update-applied = PhoeCord was updated from { $from } to { $to }.
-gui-update-failed = The update could not be installed: { $why }
-gui-update-ready = PhoeCord { $version } is downloaded. It is installed the next time this window opens.
-gui-update-manual = PhoeCord { $version } is out. See Settings.
 gui-splash-updating = Updating PhoeCord to { $version }…
 gui-splash-preparing = Preparing PhoeCord for its first start…
 gui-splash-failed = The update did not install. Starting Discord anyway.
@@ -913,7 +881,6 @@ cli-phoenix-install-there = Discord Phoenix is already installed in { $path }
 cli-phoenix-installed = Discord Phoenix { $version } is installed in { $path }. Open it with the "Discord Phoenix (PhoeCord)" shortcut or: phoecord launch --channel phoenix
 cli-arg-release = Which Discord Phoenix release to follow: stable (default) or canary; overrides [phoenix] release in config.toml
 cmd-phoenix-update = Download the newest build of a Discord Phoenix release for the next start
-cmd-resume-launch = Start Discord the way the launch that handed over to a PhoeCord update asked (the setup runs it)
 cli-phoenix-update-downloading = Discord Phoenix: downloading the newest { $release } build ({ $pct }%)
 cli-phoenix-update-done = Discord Phoenix: { $release } build { $version } downloaded and checked against Discord's SHA-256
 cli-phoenix-update-current = Discord Phoenix: { $release } is already at its newest build, { $version }
@@ -1199,8 +1166,6 @@ phoenix-pc-full-ready = Load every server in full at start
 phoenix-pc-full-ready-hint = Plugins need this to read servers. Turning it off makes Discord's first load smaller.
 phoenix-pc-analytics = Block Discord's analytics
 phoenix-pc-analytics-hint = Stops Discord's tracking and crash reports (the NoTrack plugin).
-phoenix-pc-updates = Install PhoeCord's updates automatically
-phoenix-pc-updates-hint = Once a day PhoeCord looks for a new signed release and installs it at the next start.
 phoenix-pc-transport = How PhoeCord reaches Discord
 phoenix-pc-transport-hint = Automatic picks per launch. Through the proxy always works; inside Discord needs every hook of this Phoenix build.
 phoenix-pc-transport-auto = Automatic
@@ -1308,9 +1273,6 @@ phoenix-plugins-authors = Authors
 phoenix-plugins-tag-network = Network
 phoenix-plugins-tag-ui = On screen
 phoenix-plugins-tag-theme = Theme
-phoenix-plugins-link-page = phoecord.dev ↗
-phoenix-site-base = https://phoecord.dev
-phoenix-plugins-link-source = Source ↗
 phoenix-section-removed = { $name } is removed.
 phoenix-section-theme-imported = The theme is imported as { $id }.
 phoenix-section-theme-skipped = CSS variables that did not carry over: { $count }.
@@ -1540,7 +1502,6 @@ gui-settings-desktop-shortcut-switch = Keep a shortcut on the desktop
 
 cli-autostart-portable = Autostart is not available in portable mode: PhoeCord Portable writes nothing to this PC, so it does not open at sign-in.
 cli-uninstall-portable = Portable mode: nothing was installed on this PC, so there is nothing to uninstall. To remove PhoeCord Portable, close Discord and delete its folder.
-cli-upgrade-portable = Portable mode: PhoeCord does not update itself. Updates come from the PhoeCord Portable launcher.
 
 # The "PhoeCord themes" section of the themes tab: built-in and saved Phoenix themes.
 gui-pt-title = PhoeCord themes

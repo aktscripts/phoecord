@@ -577,9 +577,9 @@ mod tests {
             seen.push((p, s))
         })
         .unwrap();
-        assert!(matches!(r.discord_autostart, Some(Outcome::Enabled { .. })));
-        assert!(seen.contains(&(Phase::DiscordAutostart, PhaseState::Done)));
-        assert_eq!(names(&sys), ["PhoeCord", "PhoeCord Discord", "Steam"]);
+        assert!(r.discord_autostart.is_none());
+        assert!(seen.contains(&(Phase::DiscordAutostart, PhaseState::Skipped)));
+        assert_eq!(*sys.run_values.borrow(), before);
         crate::uninstall::uninstall_all(&e, &sys).unwrap();
         let mut now = sys.run_values.borrow().clone();
         let mut want = before;

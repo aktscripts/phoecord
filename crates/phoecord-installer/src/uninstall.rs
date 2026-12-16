@@ -275,7 +275,7 @@ fn remove_own_ca_files(env: &Env, entries: &[Entry], report: &mut UninstallRepor
             report.removed.push(Step::File { path });
         }
     }
-    let updates = env.data_dir.join(crate::update::DIR);
+    let updates = env.data_dir.join("updates");
     if std::fs::remove_dir_all(&updates).is_ok() {
         report.removed.push(Step::Dir { path: updates });
     }
@@ -344,6 +344,11 @@ mod tests {
             let e = env(os, t.path());
             let sys = FakeSystem::default();
             install(&e, &sys).unwrap();
+            if os == Os::Windows {
+                // Simulate a pre-fork installation with a registered proxy.
+                crate::autostart::install_autostart(&e, &sys, &InstallLog::in_dir(&e.data_dir))
+                    .unwrap();
+            }
             assert!(!tree(t.path()).is_empty());
 
             let r = uninstall_all(&e, &sys).unwrap();
@@ -495,6 +500,7 @@ mod tests {
         let e = env(Os::Windows, t.path());
         let sys = FakeSystem::default();
         install(&e, &sys).unwrap();
+        crate::autostart::install_autostart(&e, &sys, &InstallLog::in_dir(&e.data_dir)).unwrap();
         // The Run key may name another binary than the one running uninstall.
         let log = InstallLog::in_dir(&e.data_dir);
         let mut entries = log.read().unwrap();
@@ -567,6 +573,7 @@ mod tests {
         let sys = FakeSystem::default();
         assert!(!crate::autostart::is_installed(&e));
         install(&e, &sys).unwrap();
+        crate::autostart::install_autostart(&e, &sys, &InstallLog::in_dir(&e.data_dir)).unwrap();
         assert!(crate::autostart::is_installed(&e));
         let before = sys.calls().len();
         stop_proxies(&e, &sys).unwrap();

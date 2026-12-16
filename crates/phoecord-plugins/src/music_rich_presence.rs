@@ -46,7 +46,7 @@ const LASTFM_PLACEHOLDER_IMAGE_HASH: &str = "2a96cbd8b46e442fc41c2b86b821562f";
 const LASTFM_HOST: &str = "ws.audioscrobbler.com";
 const LISTENBRAINZ_HOST: &str = "api.listenbrainz.org";
 const MUSICBRAINZ_HOST: &str = "musicbrainz.org";
-const USER_AGENT: &str = "PhoeCord/0.5 (https://github.com/Nanda070/phoecord)";
+const USER_AGENT: &str = "PhoeCord-Local";
 const CACHE_FOR: Duration = Duration::from_secs(15 * 60);
 
 /// Vencord's `TrackData`.

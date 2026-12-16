@@ -161,14 +161,6 @@ pub fn overlay_surface(
     let paths = Paths::resolve();
     let config = Config::load(&paths.config).unwrap_or_default();
     let lang = crate::ui::settings::language(&config);
-    // PhoeCord's own updates, told as toasts (2.4.5, 2026-12-11).
-    crate::ui::update_notice::watch(
-        paths.data,
-        paths.config,
-        overlay::shared(),
-        phoecord_i18n::Localizer::new(&lang),
-        |line: &str| Logger::from_env().log(line),
-    );
     let out: crate::hooks::guard::LogFn =
         std::sync::Arc::new(|line: &str| Logger::from_env().log(line));
     // SAFETY: the builders are the client's own, and the client is only given to the

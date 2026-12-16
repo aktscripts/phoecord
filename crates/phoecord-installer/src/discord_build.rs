@@ -455,15 +455,9 @@ pub fn remove_beside(app: &Path, version: &str) -> Result<()> {
     fs::remove_dir_all(dir).with_context(|| format!("removing {}", dir.display()))
 }
 
-/// The manifest from [`supported::MANIFEST_URL`], else the compiled-in one with why.
-pub fn manifest(http: &dyn Http) -> (Manifest, Option<String>) {
-    let fetched = http
-        .get(supported::MANIFEST_URL, supported::MAX_MANIFEST)
-        .and_then(|b| Manifest::parse(&b).map_err(Into::into));
-    match fetched {
-        Ok(m) => (m, None),
-        Err(e) => (Manifest::builtin(), Some(format!("{e:#}"))),
-    }
+/// Use only the bundled manifest, even when networking is available.
+pub fn manifest(_http: &dyn Http) -> (Manifest, Option<String>) {
+    (Manifest::builtin(), None)
 }
 
 /// Why a download, a stage or an install stopped.
@@ -1742,22 +1736,19 @@ mod tests {
     }
 
     #[test]
-    fn the_manifest_falls_back_to_the_compiled_in_one() {
-        let (m, why) = manifest(&Fake::new(Vec::new()));
-        assert_eq!(m, Manifest::builtin());
-        assert!(why.unwrap().contains("offline"));
+    fn the_manifest_is_local_only() {
         struct Bad;
         impl Http for Bad {
             fn get(&self, _: &str, _: u64) -> Result<Vec<u8>> {
-                Ok(br#"{"desktop":{"windows":"x"}}"#.to_vec())
+                panic!("manifest must never use HTTP")
             }
             fn range(&self, _: &str, _: u64, _: u64) -> Result<Vec<u8>> {
                 unreachable!()
             }
         }
         let (m, why) = manifest(&Bad);
+        assert_eq!(why, None);
         assert_eq!(m, Manifest::builtin());
-        assert!(why.is_some());
     }
 }
 

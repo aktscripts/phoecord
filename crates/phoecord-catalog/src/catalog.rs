@@ -6,21 +6,6 @@ use crate::net;
 use crate::store::{self, Candidate, Error, Store, Verify};
 use sha2::{Digest, Sha256};
 
-/// The index in the PhoeCord repository, as served from `main`.
-pub const DEFAULT_URL: &str =
-    "https://raw.githubusercontent.com/Nanda070/phoecord/main/catalog/plugins.json";
-/// Overrides [`DEFAULT_URL`] (a mirror, or a test server). Plain `http://` is accepted only for
-/// this computer.
-pub const URL_ENV: &str = "PHOECORD_CATALOG_URL";
-
-/// The index URL to use: `PHOECORD_CATALOG_URL`, else [`DEFAULT_URL`].
-pub fn index_url() -> String {
-    std::env::var(URL_ENV)
-        .ok()
-        .filter(|u| !u.trim().is_empty())
-        .unwrap_or_else(|| DEFAULT_URL.to_string())
-}
-
 /// Fetch and validate the index at `url`.
 pub fn fetch_index(url: &str) -> Result<Index, Error> {
     let bytes = net::get(url, MAX_INDEX_BYTES, true)?;

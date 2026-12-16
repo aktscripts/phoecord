@@ -13,8 +13,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-/// The output of the background download, in PhoeCord's data folder.
-const LOG: &str = "phoenix-update.log";
 /// Pause between tries of one range.
 const RETRY_WAIT: Duration = Duration::from_secs(2);
 
@@ -107,7 +105,7 @@ pub(crate) fn pick_build(
             }
             false
         }
-        Wanted::Follow { now } => now,
+        Wanted::Follow { now } => now && build == Some("latest"),
     };
     follow(l, cfg, client, paths, now, l10n)
 }
@@ -123,9 +121,8 @@ fn follow(
     let release = l.release.unwrap_or(cfg.phoenix.release);
     let app = client.root.clone();
     let mut builds = rules::builds_of(release, installed(client), &app);
-    // Nothing of the release here yet: it has to be downloaded before anything can start.
-    let download_now = now || builds.is_empty();
-    if download_now && cfg!(windows) {
+    // Only an explicit --build latest can request a download during launch.
+    if now && cfg!(windows) {
         report(l10n, release, &download(release, client, paths, l10n));
         builds = rules::builds_of(release, installed(client), &app);
     }
@@ -150,9 +147,6 @@ fn follow(
         );
         return Picked::default();
     };
-    if !download_now && cfg!(windows) {
-        download_in_background(release, &paths.data);
-    }
     rules::prune(
         release,
         &app,
@@ -267,25 +261,6 @@ fn report(l10n: &Localizer, release: PhoenixRelease, result: &Result<Update>) {
                 &[("release", name), ("why", &format!("{e:#}"))]
             )
         ),
-    }
-}
-
-/// Starts `phoecord phoenix-update` with no window, so this launch does not wait for it.
-fn download_in_background(release: PhoenixRelease, data: &Path) {
-    let started = std::env::current_exe().and_then(|exe| {
-        std::fs::create_dir_all(data)?;
-        let out = std::fs::File::create(data.join(LOG))?;
-        let err = out.try_clone()?;
-        phoecord_proxy::process::command(exe)
-            .args(["phoenix-update", "--release", release.name()])
-            .env("NO_COLOR", "1")
-            .stdin(std::process::Stdio::null())
-            .stdout(out)
-            .stderr(err)
-            .spawn()
-    });
-    if let Err(e) = started {
-        tracing::debug!("no Phoenix update check: {e}");
     }
 }
 

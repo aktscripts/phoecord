@@ -17,7 +17,26 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 
 pub async fn bind(addr: &str) -> Result<TcpListener> {
-    Ok(TcpListener::bind(addr).await?)
+    // Reject wildcard and remote interfaces before opening a socket.
+    let local: SocketAddr = addr.parse()?;
+    anyhow::ensure!(
+        local.ip().is_loopback(),
+        "local proxy requires a loopback address"
+    );
+    Ok(TcpListener::bind(local).await?)
+}
+
+#[tokio::test]
+async fn non_loopback_listeners_are_refused() {
+    for addr in ["0.0.0.0:0", "[::]:0", "192.0.2.1:0"] {
+        assert!(
+            bind(addr)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("loopback")
+        );
+    }
 }
 
 /// `GET` this path on the listener to learn that a PhoeCord proxy (and which version) is there. Like

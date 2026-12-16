@@ -74,9 +74,6 @@ pub const KEYS: &[&str] = &[
     "phoenix-plugins-tag-network",
     "phoenix-plugins-tag-ui",
     "phoenix-plugins-tag-theme",
-    "phoenix-plugins-link-page",
-    "phoenix-site-base",
-    "phoenix-plugins-link-source",
     "phoenix-backup-contents",
     "phoenix-backup-contents-plugins",
     "phoenix-backup-contents-theme",
@@ -336,8 +333,6 @@ pub enum Press {
     Dismiss,
     /// NoTrack on or off, from PhoeCord's page.
     Analytics,
-    /// Automatic updates on or off.
-    AutoUpdate,
     /// `[phoenix] transport`, by its name.
     Transport(String),
     /// Opens a link in the browser.
@@ -532,7 +527,6 @@ impl State {
             }
             Press::FullReady => Effect::Own(phoecord_page::Edit::FullReady(on)),
             Press::Analytics => Effect::Own(phoecord_page::Edit::Analytics(on)),
-            Press::AutoUpdate => Effect::Own(phoecord_page::Edit::AutoUpdate(on)),
             Press::Transport(name) => Effect::Own(phoecord_page::Edit::Transport(
                 phoecord_page::TRANSPORTS
                     .iter()
@@ -963,23 +957,7 @@ pub fn phoecord(state: &State, config: &Config, ui: Ui<'_>) -> Vec<Node> {
     let page = phoecord_page::page(config, &plain);
     let mut out = top(state, page.title, page.subtitle, ui);
 
-    // Vencord's "Support the Project" card: what PhoeCord is and where to help.
-    out.push(Node::Banner {
-        title: plain("phoenix-pc-banner-title"),
-        body: plain("phoenix-pc-banner-body"),
-        buttons: vec![
-            button(
-                plain("phoenix-pc-star"),
-                ButtonTone::Primary,
-                Press::Quick(QuickAction::Star),
-            ),
-            button(
-                plain("phoenix-pc-community"),
-                ButtonTone::Plain,
-                Press::Quick(QuickAction::Community),
-            ),
-        ],
-    });
+    out.push(Node::Text("PhoeCord Local · Self-updates disabled".into()));
 
     let actions = page
         .actions
@@ -1001,7 +979,6 @@ pub fn phoecord(state: &State, config: &Config, ui: Ui<'_>) -> Vec<Node> {
                 on,
                 press: match field.setting {
                     phoecord_page::Setting::Analytics => Press::Analytics,
-                    phoecord_page::Setting::AutoUpdate => Press::AutoUpdate,
                     _ => Press::FullReady,
                 },
             }),
@@ -1186,21 +1163,6 @@ fn plugin_modal(state: &State, src: &Source<'_>, remove_label: &str, ui: Ui<'_>)
     Some(settings_modal(dialog, remove_label, ui))
 }
 
-/// A plugin's name as the site's URL segment, as the site's `slugOf`: runs of anything but ASCII
-/// letters and digits become one `-`, none at the ends (`WebRichPresence (arRPC)` →
-/// `WebRichPresence-arRPC`).
-pub fn site_slug(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if !out.is_empty() && !out.ends_with('-') {
-            out.push('-');
-        }
-    }
-    out.trim_end_matches('-').to_string()
-}
-
 /// A plugin's modal, after Vencord's `PluginModal`: what it does and who made it, then its
 /// settings, then removing a package.
 fn settings_modal(dialog: Dialog, remove_label: &str, ui: Ui<'_>) -> Node {
@@ -1341,31 +1303,7 @@ fn settings_modal(dialog: Dialog, remove_label: &str, ui: Ui<'_>) -> Node {
             },
         )]));
     }
-    // Vencord's website and source icons, as labelled buttons: the plugin's page on PhoeCord's
-    // own site (named as in `docs/PLUGINS.md`: Vencord's name for a port, else its own), and the
-    // source of a built-in one in PhoeCord's repository.
-    let mut links = Vec::new();
-    if !dialog.package {
-        let name = dialog.vencord.as_deref().unwrap_or(&dialog.name);
-        links.push(button(
-            plain("phoenix-plugins-link-page"),
-            ButtonTone::Plain,
-            Press::Link(format!(
-                "{}/plugins/{}/",
-                plain("phoenix-site-base"),
-                site_slug(name)
-            )),
-        ));
-        links.push(button(
-            plain("phoenix-plugins-link-source"),
-            ButtonTone::Plain,
-            Press::Link(format!(
-                "{}/blob/main/crates/phoecord-plugins/src/{}.rs",
-                phoecord_page::SOURCE_URL.trim_end_matches('/'),
-                dialog.id
-            )),
-        ));
-    }
+    let links = Vec::new();
     Node::Modal(Modal {
         title: dialog.name,
         close: Press::Close,

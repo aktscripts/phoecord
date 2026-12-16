@@ -1,11 +1,7 @@
-//! `phoecord install | update | remove | catalog`: community plugins from the catalog index
-//! (`catalog/plugins.json`), through the same staging and rights check as the installer window.
-//! A download whose SHA-256 is not the listed one is refused before anything is unpacked.
+//! Local plugin staging and removal only.
 
 use crate::tf;
 use anyhow::{Result, bail};
-use phoecord_catalog::catalog::{self, fetch_index, index_url};
-use phoecord_catalog::index::{Index, Mark};
 use phoecord_catalog::store::{self, Candidate, Error, Store};
 use phoecord_i18n::Localizer;
 use phoecord_proxy::config::Paths;
@@ -41,16 +37,6 @@ fn explain(l: &Localizer, e: &Error) -> String {
 
 fn fail<T>(l: &Localizer, e: &Error) -> Result<T> {
     bail!("{}", explain(l, e))
-}
-
-fn load_index(l: &Localizer) -> Result<Index> {
-    eprintln!("{}", l.t("cli-cat-reading"));
-    match fetch_index(&index_url()) {
-        Ok(i) => Ok(i),
-        // The reason is already in words; "cannot read" frames it.
-        Err(Error::Index(why)) => bail!("{}", tf(l, "cli-cat-err-index", &[("why", &why)])),
-        Err(e) => bail!("{}", tf(l, "cli-cat-failed", &[("why", &explain(l, &e))])),
-    }
 }
 
 /// What the package asks for, one line each, as the window's confirm dialog says it.
@@ -164,16 +150,11 @@ fn finish(l: &Localizer, s: &Store, c: Candidate, author: &str, yes: bool) -> Re
     Ok(())
 }
 
-/// `phoecord install <id|url|path>`.
+/// Install a user-selected local file.
 pub fn install(paths: &Paths, l: &Localizer, target: &str, yes: bool) -> Result<()> {
     let s = store(paths);
-    if store::is_https(target) {
-        println!("{}", l.t("cli-install-link-warning"));
-        let staged = store::download(target).and_then(|b| s.stage_zip(&b, &store::verify_package));
-        return match staged {
-            Ok(c) => finish(l, &s, c, "?", yes),
-            Err(e) => fail(l, &e),
-        };
+    if target.contains("://") || target.starts_with(r"\\") || target.starts_with("//") {
+        bail!("PhoeCord Local only accepts local plugin paths");
     }
     if Path::new(target).exists() {
         println!("{}", l.t("cli-install-link-warning"));
@@ -182,47 +163,7 @@ pub fn install(paths: &Paths, l: &Localizer, target: &str, yes: bool) -> Result<
             Err(e) => fail(l, &e),
         };
     }
-    let index = load_index(l)?;
-    let Some(entry) = index.find(target) else {
-        return fail(l, &Error::NotInCatalog(target.to_string()));
-    };
-    match catalog::stage_entry(&s, entry, &store::verify_package) {
-        Ok(c) => finish(l, &s, c, &entry.author, yes),
-        Err(e) => fail(l, &e),
-    }
-}
-
-/// `phoecord update [id]`: install the newer catalog version of what is installed from it.
-pub fn update(paths: &Paths, l: &Localizer, only: Option<&str>, yes: bool) -> Result<()> {
-    let s = store(paths);
-    let index = load_index(l)?;
-    let mut ups = index.updates(&s.list());
-    if let Some(id) = only {
-        ups.retain(|u| u.id == id);
-    }
-    if ups.is_empty() {
-        println!("{}", l.t("cli-update-none"));
-        return Ok(());
-    }
-    for u in ups {
-        println!(
-            "{}",
-            tf(
-                l,
-                "cli-update-available",
-                &[("id", &u.id), ("from", &u.from), ("to", &u.to)]
-            )
-        );
-        let Some(entry) = index.find(&u.id) else {
-            continue;
-        };
-        match catalog::stage_entry(&s, entry, &store::verify_package) {
-            Ok(c) => finish(l, &s, c, &entry.author, yes)?,
-            // One tampered or broken download must not hide the other updates' answer.
-            Err(e) => eprintln!("{}", explain(l, &e)),
-        }
-    }
-    Ok(())
+    bail!("Local plugin path does not exist")
 }
 
 /// `phoecord remove <id>`.
@@ -238,50 +179,6 @@ pub fn remove(paths: &Paths, l: &Localizer, id: &str) -> Result<()> {
         }
         Err(e) => fail(l, &e),
     }
-}
-
-/// `phoecord catalog`: every entry, and whether it is installed or has an update.
-pub fn list(paths: &Paths, l: &Localizer) -> Result<()> {
-    let s = store(paths);
-    let index = load_index(l)?;
-    if index.plugins.is_empty() {
-        println!("{}", l.t("cli-cat-empty"));
-        return Ok(());
-    }
-    let installed = s.list();
-    let ups = index.updates(&installed);
-    for e in &index.plugins {
-        let state = if let Some(u) = ups.iter().find(|u| u.id == e.id) {
-            tf(
-                l,
-                "cli-cat-state-update",
-                &[("from", &u.from), ("to", &u.to)],
-            )
-        } else if installed
-            .iter()
-            .any(|p| p.id == e.id && Mark::read(&p.dir).is_some())
-        {
-            l.t("cli-cat-state-installed")
-        } else {
-            l.t("cli-cat-state-new")
-        };
-        println!(
-            "{}",
-            tf(
-                l,
-                "cli-cat-line",
-                &[
-                    ("id", &e.id),
-                    ("version", &e.version),
-                    ("name", &e.name),
-                    ("author", &e.author),
-                    ("state", &state),
-                ]
-            )
-        );
-        println!("    {}", e.description);
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -25,27 +25,19 @@ mod tabs;
 mod terms;
 mod text;
 mod theme;
-mod update;
-mod update_splash;
 mod widgets;
 mod window;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    // `phoecord launch` shows this while the setup of an update runs; nothing else is done.
-    if let Some(r) = update_splash::maybe_run(&args) {
-        return r;
-    }
     let mode = backend::Mode::from_args(&args);
-    // A downloaded PhoeCord update is installed before the window opens (exits when it takes over).
-    let notes = update::at_start(&mode);
     // Debug builds: `PHOECORD_GUI_SIZE` (crate::devshot) fixes the size, ignoring the saved one.
     #[cfg(debug_assertions)]
     let fixed = devshot::size();
     #[cfg(not(debug_assertions))]
     let fixed: Option<[f32; 2]> = None;
     let size = fixed.unwrap_or(window::DEFAULT);
-    let viewport = eframe::egui::ViewportBuilder::default().with_title("PhoeCord");
+    let viewport = eframe::egui::ViewportBuilder::default().with_title("PhoeCord Local");
     // macOS: no separate grey title bar. The window's own near-black runs under the traffic
     // lights, which sit in a strip of `theme::TOP_INSET` the layout leaves free.
     #[cfg(target_os = "macos")]
@@ -72,7 +64,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "PhoeCord",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, mode, notes)))),
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, mode)))),
     )
 }
 

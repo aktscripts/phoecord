@@ -522,19 +522,6 @@ SectionEnd
   ${EndIf}
 !macroend
 
-; PhoeCord: `/LAUNCHCLIENT` runs `phoecord resume-launch`, which reads the arguments the launch
-; kept in `<data>\updates\relaunch.json` (task 2.4.5, owner 2026-12-11).
-!macro PhoeCordResumeLaunch
-  ClearErrors
-  ${GetOptions} $CMDLINE "/LAUNCHCLIENT" $R0
-  ${IfNot} ${Errors}
-  ${AndIf} ${FileExists} "$INSTDIR\phoecord.exe"
-    ; Hidden: phoecord.exe is a console program and a plain `Exec` opens a console window that
-    ; the user then sees through the whole start (owner, 2026-12-13).
-    ExecShell "open" '$INSTDIR\phoecord.exe' 'resume-launch' SW_HIDE
-  ${EndIf}
-!macroend
-
 Section Install
   SetOutPath $INSTDIR
 
@@ -639,39 +626,6 @@ Section Install
   ; Auto close this page for passive mode
   ${IfThen} $PassiveMode == 1 ${|} SetAutoClose true ${|}
 SectionEnd
-
-Function .onInstSuccess
-  ; Check for `/R` flag only in silent and passive installers because
-  ; GUI installer has a toggle for the user to (re)start the app
-  IfSilent check_r_flag 0
-  ${IfThen} $PassiveMode == 1 ${|} Goto check_r_flag ${|}
-  Goto run_done
-  check_r_flag:
-    ${GetOptions} $CMDLINE "/R" $R0
-    IfErrors run_done 0
-      Exec '"$INSTDIR\${MAINBINARYNAME}.exe"'
-  run_done:
-
-  ; PhoeCord: `/LAUNCHPROXY` (the automatic update, when the proxy starts at login) starts
-  ; `phoecord run` again, as the login entry would.
-  ClearErrors
-  ${GetOptions} $CMDLINE "/LAUNCHPROXY" $R0
-  IfErrors proxy_done 0
-    ExecShell "open" '$INSTDIR\phoecord.exe' 'run' SW_HIDE
-    ; The client's launch below finds this proxy instead of starting its own.
-    Sleep 1500
-  proxy_done:
-
-  ; PhoeCord: `/LAUNCHCLIENT` (an update `phoecord launch` handed over to) starts Discord the way
-  ; that click asked, through the new phoecord.exe.
-  !insertmacro PhoeCordResumeLaunch
-FunctionEnd
-
-; PhoeCord: an update that fails still ends the user's click with Discord open, through the
-; phoecord.exe that is there.
-Function .onInstFailed
-  !insertmacro PhoeCordResumeLaunch
-FunctionEnd
 
 Function un.onInit
   !insertmacro SetContext

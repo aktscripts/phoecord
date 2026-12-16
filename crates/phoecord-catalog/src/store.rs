@@ -123,8 +123,6 @@ pub enum Msg {
     Staged(Result<Box<Candidate>, Error>),
     Installed(Result<String, Error>),
     Removed(Result<String, Error>),
-    /// The catalog index was fetched.
-    Index(Result<Box<crate::index::Index>, Error>),
 }
 
 /// Checks that the plugin code really loads; the window passes the WASM runtime's check, tests a
@@ -500,13 +498,9 @@ fn carry_data(from: &Path, to: &Path) -> Result<Vec<std::ffi::OsString>, Error> 
 pub fn is_https(url: &str) -> bool {
     let u = url.trim();
     u.len() > "https://".len()
-        && u[..8].eq_ignore_ascii_case("https://")
+        && u.get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
         && !u[8..].starts_with('/')
-}
-
-/// Download a zipped package over HTTPS only (redirects too), at most [`MAX_BYTES`].
-pub fn download(url: &str) -> Result<Vec<u8>, Error> {
-    crate::net::get(url, MAX_BYTES, false)
 }
 
 /// The real check that a staged plugin's code loads, with one WASM runtime per process.
@@ -800,7 +794,6 @@ fetch = ["api.example.com"]
             "ftp://x",
         ] {
             assert!(!is_https(bad), "{bad}");
-            assert_eq!(download(bad).unwrap_err(), Error::NotHttps);
         }
     }
 }

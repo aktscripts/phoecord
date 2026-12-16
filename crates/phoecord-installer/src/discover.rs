@@ -525,7 +525,9 @@ fn linux_version(app: &Path) -> Option<String> {
 
 fn phoenix(roots: &Roots, out: &mut Vec<Client>) {
     if let Some(local) = &roots.local_app_data {
-        out.extend(early_access_in(&local.join(STABLE_DIR)));
+        for (dir, _, _) in WINDOWS_CHANNELS {
+            out.extend(early_access_in(&local.join(dir)));
+        }
     }
 }
 
@@ -585,17 +587,18 @@ pub fn distribution(discord_dir: &Path) -> Option<String> {
     )
 }
 
-/// The early-access Phoenix that stands in for `client` (an Electron Stable install in
+/// The early-access Phoenix that stands in for a Stable, Canary or PTB client (for example
 /// `…\Discord\app-x.y.z`) when Discord is switched to Phoenix (`distribution = "phoenix"` in
 /// `launcher_settings.toml`): Discord's own shortcut starts Phoenix then, and so must PhoeCord.
 /// `None` for anything else, `distribution = "app"` included.
 #[must_use]
 pub fn switched_to_phoenix(client: &Client) -> Option<Client> {
-    if client.channel != Channel::Stable || client.source != Source::Native {
+    if client.source != Source::Native {
         return None;
     }
     let discord_dir = client.root.parent()?;
-    if discord_dir.file_name()? != STABLE_DIR {
+    let (_, expected) = windows_channel(discord_dir.file_name()?.to_str()?)?;
+    if client.channel != expected {
         return None;
     }
     (distribution(discord_dir).as_deref() == Some("phoenix"))
@@ -1205,6 +1208,26 @@ mod tests {
                 .iter()
                 .any(is_early_access)
         );
+    }
+
+    #[test]
+    fn each_windows_channel_uses_its_own_distribution() {
+        let t = tempfile::tempdir().unwrap();
+        for (dir, exe, _) in WINDOWS_CHANNELS {
+            let root = t.path().join(dir);
+            touch(&root.join("app-1.0.1").join(exe));
+            touch(&root.join("phoenix-2.0.3").join(exe));
+            write(
+                &root.join("launcher_settings.toml"),
+                "distribution = 'phoenix'\n",
+            );
+        }
+        let found = discover_in(&roots(t.path()));
+        assert_eq!(found.iter().filter(|c| is_early_access(c)).count(), 3);
+        for classic in found.iter().filter(|c| c.channel != Channel::Phoenix) {
+            let native = switched_to_phoenix(classic).unwrap();
+            assert_eq!(native.root.parent(), classic.root.parent());
+        }
     }
 
     #[test]

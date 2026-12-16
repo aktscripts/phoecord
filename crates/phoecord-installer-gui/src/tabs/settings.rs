@@ -10,7 +10,6 @@ use eframe::egui::{self, Id, Rect, Sense, vec2};
 use egui_phosphor::regular as icon;
 use phoecord_proxy::config::Config;
 
-const REPO: &str = "https://github.com/Nanda070/phoecord";
 /// PDSTheme, whose theme core the setup carries (3.1.1, 3.1.5).
 const PDSTHEME: &str = "https://github.com/PrikolProvider/PDSTheme";
 /// Midnight, whose palette is a built-in theme.
@@ -153,91 +152,7 @@ impl App {
             });
         });
 
-        // PhoeCord's own updates (2.4.5).
-        let t = self.tr.t("gui-settings-update");
-        let h = self.tr.t("gui-settings-update-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            if !app.actions.self_update {
-                // Portable mode: the launcher updates PhoeCord; no switch, no button.
-                widgets::caption(ui, app.tr.t("gui-settings-update-portable"));
-                return;
-            }
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-settings-update-switch");
-                let on = phoecord_installer::update::auto_enabled(&app.config.extra);
-                if widgets::switch(ui, on, &label).clicked()
-                    && let Err(e) =
-                        app.save_config(|c| phoecord_installer::update::set_auto(&mut c.extra, !on))
-                {
-                    let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), t, Tone::Danger);
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
-            ui.add_space(theme::S1);
-            let version = phoecord_installer::update::current_version().to_string();
-            let mut line = app
-                .tr
-                .f("gui-settings-update-version", &[("version", &version)]);
-            match &app.update_note {
-                Some(crate::update::Note::Ready(v)) => {
-                    line = app.tr.f("gui-update-ready", &[("version", v)]);
-                }
-                Some(crate::update::Note::Manual { version, page }) => {
-                    line = app.tr.f(
-                        "gui-settings-update-manual",
-                        &[("version", version), ("page", page)],
-                    );
-                }
-                _ => {}
-            }
-            let checked = match &app.update_check {
-                crate::update::CheckState::Checking => {
-                    Some(app.tr.t("gui-settings-update-checking"))
-                }
-                crate::update::CheckState::UpToDate(v) => {
-                    Some(app.tr.f("gui-settings-update-uptodate", &[("version", v)]))
-                }
-                crate::update::CheckState::Available(v) => {
-                    Some(app.tr.f("gui-settings-update-available", &[("version", v)]))
-                }
-                crate::update::CheckState::Portable => {
-                    Some(app.tr.t("gui-settings-update-portable"))
-                }
-                crate::update::CheckState::Failed(why) => Some(
-                    app.tr
-                        .f("gui-settings-update-check-failed", &[("why", why)]),
-                ),
-                _ => None,
-            };
-            widgets::caption(ui, checked.as_deref().unwrap_or(&line));
-            ui.add_space(theme::S1);
-            let label = app.tr.t("gui-settings-update-check");
-            if Button::new(&label, Kind::Secondary)
-                .enabled(!app.update_check.is_checking())
-                .show(ui)
-                .clicked()
-            {
-                app.update_check = crate::update::CheckState::Checking;
-                crate::update::check_now(&app.backend);
-            }
-            if let Some(crate::update::Note::Ready(_)) = &app.update_note {
-                // A newer release is downloaded and checked: install it now.
-                let label = app.tr.t("gui-settings-update-now");
-                ui.add_space(theme::S1);
-                if Button::new(&label, Kind::Primary).show(ui).clicked()
-                    && let Err(why) = crate::update::install_now(&app.backend.mode)
-                {
-                    app.update_error = Some(why);
-                }
-            }
-            if let Some(e) = &app.update_error {
-                let col = Tone::Danger.colors().0;
-                let msg = app.tr.f("gui-update-failed", &[("why", e)]);
-                widgets::text(ui, msg, theme::regular(theme::T_CAPTION), col);
-            }
-        });
+        widgets::caption(ui, "PhoeCord Local · Self-updates disabled in this build");
 
         // Open Discord with PhoeCord at sign-in (Windows).
         if phoecord_installer::system::Os::current() == phoecord_installer::system::Os::Windows {
@@ -374,7 +289,7 @@ impl App {
         let (r, _) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::hover());
         theme::paint_mark(ui.painter(), r);
         ui.add_space(theme::S4);
-        widgets::h1(ui, "PhoeCord");
+        widgets::h1(ui, "PhoeCord Local");
         widgets::muted(
             ui,
             self.tr.f(
@@ -388,26 +303,14 @@ impl App {
             widgets::body(ui, self.tr.t("gui-about-body"));
         });
         ui.add_space(theme::S5);
-        let source = self.tr.t("gui-about-source");
-        let issue = self.tr.t("gui-about-report");
         let terms = self.tr.t("gui-about-terms");
-        match button_row(
-            ui,
-            vec![
-                Button::new(&source, Kind::Secondary).icon(icon::GITHUB_LOGO),
-                Button::new(&issue, Kind::Secondary).icon(icon::BUG),
-                Button::new(&terms, Kind::Secondary).icon(icon::FILE_TEXT),
-            ],
-        ) {
-            Some(0) => ui.ctx().open_url(egui::OpenUrl::new_tab(REPO)),
-            Some(1) => ui
-                .ctx()
-                .open_url(egui::OpenUrl::new_tab(format!("{REPO}/issues"))),
-            Some(2) => {
-                self.terms_viewing = true;
-                self.terms_at_end = false;
-            }
-            _ => {}
+        if Button::new(&terms, Kind::Secondary)
+            .icon(icon::FILE_TEXT)
+            .show(ui)
+            .clicked()
+        {
+            self.terms_viewing = true;
+            self.terms_at_end = false;
         }
         ui.add_space(theme::S6);
         let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
@@ -416,20 +319,11 @@ impl App {
         self.credits(ui);
     }
 
-    /// Credits: the repository link, PDSTheme (whose theme core the setup carries, 3.1.5) and Midnight. The
+    /// Credits: PDSTheme (whose theme core the setup carries, 3.1.5) and Midnight. The
     /// licences ship as files in the installers instead of being listed here.
     fn credits(&mut self, ui: &mut egui::Ui) {
         widgets::title(ui, self.tr.t("gui-credits"));
         ui.add_space(theme::S2);
-        let repo = REPO.trim_start_matches("https://");
-        if Button::new(repo, Kind::Ghost)
-            .icon(icon::GITHUB_LOGO)
-            .show(ui)
-            .clicked()
-        {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(REPO));
-        }
-        ui.add_space(theme::S1);
         if Button::new(&self.tr.t("gui-credits-pdstheme"), Kind::Ghost)
             .icon(icon::GITHUB_LOGO)
             .show(ui)

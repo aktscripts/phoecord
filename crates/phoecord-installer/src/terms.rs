@@ -10,9 +10,9 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 
 /// The version of the terms in the files; keep in step with the `Version:` line in both.
-pub const TERMS_VERSION: u32 = 1;
+pub const TERMS_VERSION: u32 = 2;
 /// File in the data folder holding the accepted version.
-pub const FILE_NAME: &str = "terms-accepted";
+pub const FILE_NAME: &str = "local-terms-accepted";
 
 const EN: &str = include_str!("../../../TERMS.md");
 const RU: &str = include_str!("../../../TERMS.ru.md");

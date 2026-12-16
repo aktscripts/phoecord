@@ -1,6 +1,8 @@
-//! One HTTP GET with a size cap: HTTPS only, except to this computer (tests and local mirrors).
+//! No HTTP client for plugin downloads in production. Tests use local fixtures only.
 
+#[cfg(test)]
 use crate::store::Error;
+#[cfg(test)]
 use std::time::Duration;
 
 /// Is `url` an `http://` link to 127.0.0.1, `[::1]` or `localhost`?
@@ -25,16 +27,16 @@ pub fn is_loopback_http(url: &str) -> bool {
     )
 }
 
-/// GET `url`, at most `limit` bytes. `allow_loopback`: plain `http://` is accepted when it goes
-/// to this computer (and then no redirect is followed).
+/// HTTP is only compiled for local test fixtures.
+#[cfg(test)]
 pub fn get(url: &str, limit: u64, allow_loopback: bool) -> Result<Vec<u8>, Error> {
     let local = allow_loopback && is_loopback_http(url);
-    if !local && !crate::store::is_https(url) {
+    if !local {
         return Err(Error::NotHttps);
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(!local)
-        .max_redirects(if local { 0 } else { 5 })
+        .https_only(false)
+        .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(60)))
         .build()
         .into();

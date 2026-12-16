@@ -63,7 +63,7 @@ publisher = "Cheterin Group"
 copyright = "Copyright (C) 2026 Cheterin Group. GPL-3.0-or-later."
 category = "Utility"
 description = "Native mod loader for Discord: install, repair and remove PhoeCord and its plugins"
-homepage = "https://github.com/Nanda070/phoecord"
+
 license-file = "../../LICENSE"
 icons = ["assets/icon/icon.icns", "assets/icon/icon.ico", "assets/icon/icon-256.png"]
 out-dir = "../../target/packages"
@@ -98,7 +98,6 @@ frameworks = ["../../target/release/libphoecord_loader.dylib"]
 installer-mode = "currentUser"
 # PhoeCord's copy of cargo-packager's template: ships the loader in `loader\`, stops the proxy
 # before files are replaced, runs `phoecord uninstall` when PhoeCord is removed (rulings Q3, Q6, Q7)
-# and understands the updater's `/LAUNCHPROXY`.
 template = "assets/installer/nsis/installer.nsi"
 installer-icon = "assets/icon/icon.ico"
 header-image = "assets/installer/nsis-header.bmp"

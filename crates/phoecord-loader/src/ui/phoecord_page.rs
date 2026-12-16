@@ -15,12 +15,6 @@ use super::system::{RestartError, System};
 use phoecord_transport::config::{Config, Paths, PhoenixTransport, upstream_is_valid};
 use std::path::Path;
 
-/// Where PhoeCord's source code is.
-pub const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
-
-/// The community Discord (the README's invite), from the page's banner.
-pub const COMMUNITY_URL: &str = "https://discord.gg/dV3pVd2aDY";
-
 /// The languages PhoeCord has strings for, each named in itself.
 pub const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("ru", "Русский"), ("pl", "Polski")];
 
@@ -31,11 +25,6 @@ pub const KEYS: &[&str] = &[
     "phoenix-pc-actions",
     "phoenix-pc-open-folder",
     "phoenix-pc-restart",
-    "phoenix-pc-source",
-    "phoenix-pc-banner-title",
-    "phoenix-pc-banner-body",
-    "phoenix-pc-star",
-    "phoenix-pc-community",
     "phoenix-pc-settings",
     "phoenix-pc-language",
     "phoenix-pc-language-system",
@@ -45,8 +34,6 @@ pub const KEYS: &[&str] = &[
     "phoenix-pc-full-ready-hint",
     "phoenix-pc-analytics",
     "phoenix-pc-analytics-hint",
-    "phoenix-pc-updates",
-    "phoenix-pc-updates-hint",
     "phoenix-pc-transport",
     "phoenix-pc-transport-hint",
     "phoenix-pc-transport-auto",
@@ -64,27 +51,16 @@ pub const KEYS: &[&str] = &[
 pub enum QuickAction {
     OpenSettingsFolder,
     RestartDiscord,
-    SourceCode,
-    /// The repository, from the banner's "Star on GitHub" (its own press: the tile is another).
-    Star,
-    /// The community Discord, from the banner only (not one of [`QuickAction::ALL`]'s tiles).
-    Community,
 }
 
 impl QuickAction {
-    pub const ALL: [QuickAction; 3] = [
-        QuickAction::OpenSettingsFolder,
-        QuickAction::RestartDiscord,
-        QuickAction::SourceCode,
-    ];
+    pub const ALL: [QuickAction; 2] =
+        [QuickAction::OpenSettingsFolder, QuickAction::RestartDiscord];
 
     fn key(self) -> &'static str {
         match self {
             QuickAction::OpenSettingsFolder => "phoenix-pc-open-folder",
             QuickAction::RestartDiscord => "phoenix-pc-restart",
-            QuickAction::SourceCode => "phoenix-pc-source",
-            QuickAction::Star => "phoenix-pc-star",
-            QuickAction::Community => "phoenix-pc-community",
         }
     }
 }
@@ -122,12 +98,6 @@ pub fn run(action: QuickAction, paths: &Paths, system: &dyn System) -> Result<()
             system.open(folder.as_os_str()).map_err(ActionError::Open)
         }
         QuickAction::RestartDiscord => system.restart_client().map_err(ActionError::Restart),
-        QuickAction::SourceCode | QuickAction::Star => {
-            system.open(SOURCE_URL.as_ref()).map_err(ActionError::Open)
-        }
-        QuickAction::Community => system
-            .open(COMMUNITY_URL.as_ref())
-            .map_err(ActionError::Open),
     }
 }
 
@@ -138,8 +108,6 @@ pub enum Setting {
     FullReady,
     /// NoTrack on or off: Vencord's "Block Discord Analytics".
     Analytics,
-    /// `[update] auto`, as the installer window's switch.
-    AutoUpdate,
     /// `[phoenix] transport`.
     Transport,
 }
@@ -154,32 +122,6 @@ pub const TRANSPORTS: [(PhoenixTransport, &str); 3] = [
     ),
 ];
 
-/// Whether automatic updates are on: `[update] auto` in `config.toml`, on unless set off (the
-/// installer's `update::auto_enabled`, read the same way).
-pub fn auto_update(config: &Config) -> bool {
-    config
-        .extra
-        .get("update")
-        .and_then(|u| u.as_table())
-        .and_then(|u| u.get("auto"))
-        .and_then(|a| a.as_bool())
-        .unwrap_or(true)
-}
-
-fn set_auto_update(config: &mut Config, on: bool) {
-    let update = config
-        .extra
-        .entry("update")
-        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-    if !update.is_table() {
-        *update = toml::Value::Table(toml::Table::new());
-    }
-    if let Some(t) = update.as_table_mut() {
-        t.insert("auto".into(), toml::Value::Boolean(on));
-    }
-}
-
-/// How a setting is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
     Switch {
@@ -262,16 +204,6 @@ pub fn page(config: &Config, ui: &dyn Fn(&str) -> String) -> Page {
             warning: None,
         },
         Field {
-            setting: Setting::AutoUpdate,
-            label: ui("phoenix-pc-updates"),
-            hint: Some(ui("phoenix-pc-updates-hint")),
-            input: Input::Switch {
-                on: auto_update(config),
-            },
-            restart_note: None,
-            warning: None,
-        },
-        Field {
             setting: Setting::Transport,
             label: ui("phoenix-pc-transport"),
             hint: Some(ui("phoenix-pc-transport-hint")),
@@ -323,7 +255,6 @@ pub enum Edit {
     Upstream(String),
     FullReady(bool),
     Analytics(bool),
-    AutoUpdate(bool),
     Transport(PhoenixTransport),
 }
 
@@ -374,7 +305,6 @@ pub fn apply(config: &mut Config, edit: &Edit) -> Result<(), EditError> {
         Edit::Analytics(on) => config
             .set_enabled("no_track", *on)
             .map_err(|e| EditError::Config(format!("{e:#}")))?,
-        Edit::AutoUpdate(on) => set_auto_update(config, *on),
         Edit::Transport(t) => config.phoenix.transport = *t,
     }
     Ok(())
@@ -414,7 +344,7 @@ mod tests {
     #[test]
     fn the_page_shows_the_config() {
         let p = page(&Config::default(), &ui);
-        assert_eq!(p.actions.len(), 3);
+        assert_eq!(p.actions.len(), 2);
         assert!(matches!(
             &field(&p, Setting::Language).input,
             Input::Choice { options, selected: 0 } if options.len() == 1 + LANGUAGES.len() && options[0].0.is_empty()
@@ -478,15 +408,11 @@ mod tests {
     }
 
     #[test]
-    fn analytics_updates_and_the_transport_are_shown_and_set() {
+    fn analytics_and_the_transport_are_shown_and_set() {
         let mut config = Config::default();
         let p = page(&config, &ui);
         assert_eq!(
             field(&p, Setting::Analytics).input,
-            Input::Switch { on: true }
-        );
-        assert_eq!(
-            field(&p, Setting::AutoUpdate).input,
             Input::Switch { on: true }
         );
         assert!(matches!(
@@ -494,10 +420,8 @@ mod tests {
             Input::Choice { options, selected: 0 } if options.len() == 3 && options[1].0 == "proxy"
         ));
         apply(&mut config, &Edit::Analytics(false)).unwrap();
-        apply(&mut config, &Edit::AutoUpdate(false)).unwrap();
         apply(&mut config, &Edit::Transport(PhoenixTransport::Proxy)).unwrap();
         assert!(!config.is_enabled("no_track"));
-        assert!(!auto_update(&config));
         assert_eq!(config.phoenix.transport, PhoenixTransport::Proxy);
         let p = page(&config, &ui);
         assert_eq!(
@@ -508,12 +432,6 @@ mod tests {
             &field(&p, Setting::Transport).input,
             Input::Choice { selected: 1, .. }
         ));
-        // `[update]` that is not a table is replaced, not an error.
-        config
-            .extra
-            .insert("update".into(), toml::Value::Integer(1));
-        apply(&mut config, &Edit::AutoUpdate(true)).unwrap();
-        assert!(auto_update(&config));
     }
 
     #[test]
@@ -535,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn quick_actions_open_the_folder_the_source_and_restart() {
+    fn quick_actions_open_the_folder_and_restart() {
         let t = tempfile::tempdir().unwrap();
         let paths = Paths {
             config: t.path().join("cfg").join("config.toml"),
@@ -543,18 +461,13 @@ mod tests {
         };
         let mut system = Fake::default();
         run(QuickAction::OpenSettingsFolder, &paths, &system).unwrap();
-        run(QuickAction::SourceCode, &paths, &system).unwrap();
         run(QuickAction::RestartDiscord, &paths, &system).unwrap();
         let folder = t.path().join("cfg");
         assert!(folder.is_dir(), "made when missing");
         assert_eq!(
             *system.opened.borrow(),
-            [
-                folder.to_string_lossy().into_owned(),
-                SOURCE_URL.to_string()
-            ]
+            [folder.to_string_lossy().into_owned()]
         );
-        assert!(SOURCE_URL.starts_with("https://"));
         assert_eq!(*system.restarts.borrow(), 1);
 
         system.restart = Err(RestartError::NoLauncher);

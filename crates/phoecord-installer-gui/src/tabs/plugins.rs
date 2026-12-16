@@ -1,5 +1,5 @@
 //! The Plugins tab: built-in plugins and installed packages with a switch each, install from a
-//! file, a dropped file or an HTTPS link (rights shown first), remove with a confirm.
+//! local file (rights shown first), remove with a confirm.
 
 use crate::app::{App, Dialog, button_row};
 use crate::motion::{self, dur};
@@ -32,8 +32,6 @@ impl App {
         });
         ui.add_space(theme::S4);
         let from_file = self.tr.t("gui-plugins-from-file");
-        let from_link = self.tr.t("gui-plugins-from-link");
-        let browse = self.tr.t("gui-plugins-browse");
         let vencord = self.tr.t("gui-plugins-vencord");
         match button_row(
             ui,
@@ -41,10 +39,6 @@ impl App {
                 Button::new(&from_file, Kind::Primary)
                     .icon(icon::FILE_ZIP)
                     .busy(self.plugin_busy),
-                Button::new(&from_link, Kind::Secondary)
-                    .icon(icon::LINK)
-                    .enabled(!self.plugin_busy),
-                Button::new(&browse, Kind::Secondary).icon(icon::STOREFRONT),
                 Button::new(&vencord, Kind::Secondary).icon(icon::DOWNLOAD_SIMPLE),
             ],
         ) {
@@ -60,19 +54,13 @@ impl App {
                     self.stage_path(path);
                 }
             }
-            Some(1) => self.open_dialog(Dialog::Link {
-                url: String::new(),
-                error: None,
-                busy: false,
-            }),
-            Some(2) => self.toggle_catalog(),
-            Some(3) => self.import_from_vencord(&ctx, None),
+            Some(1) => self.import_from_vencord(&ctx, None),
             _ => {}
         }
         ui.add_space(theme::S1);
         widgets::caption(ui, self.tr.t("gui-plugins-drop-hint"));
         ui.add_space(theme::S5);
-        self.catalog_section(ui);
+        widgets::caption(ui, "Local files only · Remote plugin downloads disabled");
 
         // Search.
         let hint = format!(
@@ -359,7 +347,6 @@ impl App {
 
     /// Draw the open dialog; false when it should close.
     pub(crate) fn dialog_body(&mut self, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
-        let ctx = ui.ctx().clone();
         match d {
             Dialog::Plugin(c) => {
                 let m = &c.manifest.manifest;
@@ -407,54 +394,6 @@ impl App {
                     }
                     _ => true,
                 }
-            }
-            Dialog::Link { url, error, busy } => {
-                widgets::title(ui, self.tr.t("gui-link-title"));
-                widgets::caption(ui, self.tr.t("gui-link-sub"));
-                ui.add_space(theme::S4);
-                let resp = widgets::field(
-                    ui,
-                    &self.tr.t("gui-link-label"),
-                    url,
-                    "https://…/plugin.zip",
-                );
-                if !*busy && ui.memory(|m| m.focused().is_none()) {
-                    resp.request_focus();
-                }
-                if let Some(e) = error {
-                    ui.add_space(theme::S1);
-                    widgets::text(
-                        ui,
-                        e.clone(),
-                        theme::regular(theme::T_CAPTION),
-                        color::DANGER,
-                    );
-                }
-                ui.add_space(theme::S4);
-                let go = self.tr.t("gui-link-download");
-                let cancel = self.tr.t("gui-cancel");
-                let enter = resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter));
-                let hit = button_row(
-                    ui,
-                    vec![
-                        Button::new(&go, Kind::Primary)
-                            .icon(icon::DOWNLOAD_SIMPLE)
-                            .busy(*busy),
-                        Button::new(&cancel, Kind::Ghost),
-                    ],
-                );
-                if (hit == Some(0) || enter) && !*busy {
-                    if packages::is_https(url) {
-                        *busy = true;
-                        *error = None;
-                        let u = url.clone();
-                        self.stage_url(u);
-                    } else {
-                        *error = Some(self.tr.t("gui-pkg-err-https"));
-                    }
-                }
-                // A staged package replaces this dialog with the confirm one.
-                hit != Some(1)
             }
             Dialog::RemovePlugin { id, name } => {
                 widgets::title(ui, self.tr.f("gui-remove-title", &[("name", name)]));
